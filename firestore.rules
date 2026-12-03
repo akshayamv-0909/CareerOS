@@ -46,7 +46,10 @@ service cloud.firestore {
 
     // Private Student Collections (Strictly isolated per uid)
     match /users/{uid} {
-      allow read, write: if isOwner(uid);
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) && request.resource.data.role == 'student';
+      allow update: if isOwner(uid) && request.resource.data.role == resource.data.role;
+      allow delete: if isOwner(uid);
     }
     match /student_profiles/{uid} {
       allow read, write: if isOwner(uid);
@@ -58,28 +61,34 @@ service cloud.firestore {
       allow read, write: if isOwner(uid);
     }
     match /weekly_plans/{planId} {
-      allow read, write: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow read, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
       allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
+      allow update: if isSignedIn() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
     }
     match /assessments/{docId} {
-      allow read, update, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow read, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
       allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
+      allow update: if isSignedIn() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
     }
     match /roadmaps/{docId} {
-      allow read, update, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow read, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
       allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
+      allow update: if isSignedIn() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
     }
     match /saved_opportunities/{docId} {
-      allow read, update, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow read, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
       allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
+      allow update: if isSignedIn() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
     }
     match /applications/{docId} {
-      allow read, update, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow read, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
       allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
+      allow update: if isSignedIn() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
     }
     match /resumes/{docId} {
-      allow read, update, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow read, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
       allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
+      allow update: if isSignedIn() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
     }
   }
 }

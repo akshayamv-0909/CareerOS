@@ -6,14 +6,18 @@ import type { ServiceStatus } from '../../../shared/types.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 
+function cleanEnvValue(value: string | undefined): string {
+  return (value || '').trim().replace(/^(['"])(.*)\1$/, '$2').trim();
+}
+
 export const env = {
   port: Number(process.env.PORT || 8080),
   nodeEnv: process.env.NODE_ENV || 'development',
-  geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
-  geminiModel: (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim(),
-  firebaseProjectId: (process.env.FIREBASE_PROJECT_ID || '').trim(),
-  firebaseClientEmail: (process.env.FIREBASE_CLIENT_EMAIL || '').trim(),
-  firebasePrivateKey: (process.env.FIREBASE_PRIVATE_KEY || '').replace(/\\n/g, '\n').trim(),
+  geminiApiKey: cleanEnvValue(process.env.GEMINI_API_KEY),
+  geminiModel: cleanEnvValue(process.env.GEMINI_MODEL) || 'gemini-2.5-flash',
+  firebaseProjectId: cleanEnvValue(process.env.FIREBASE_PROJECT_ID),
+  firebaseClientEmail: cleanEnvValue(process.env.FIREBASE_CLIENT_EMAIL),
+  firebasePrivateKey: cleanEnvValue(process.env.FIREBASE_PRIVATE_KEY).replace(/\\n/g, '\n').trim(),
   adminEmails: (process.env.ADMIN_EMAILS || 'admin@careeros.local')
     .split(',')
     .map((e) => e.trim().toLowerCase())

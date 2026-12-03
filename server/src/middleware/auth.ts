@@ -47,6 +47,8 @@ export async function requireAuth(req: AuthenticatedRequest, res: Response, next
     const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
 
     if (bearer) {
+      const looksLikeJwt = bearer.split('.').length === 3;
+
       // 1. Try Firebase token when Firebase is configured
       if (isFirebaseConfigured()) {
         try {
@@ -63,9 +65,19 @@ export async function requireAuth(req: AuthenticatedRequest, res: Response, next
             };
             return next();
           }
-        } catch {
-          // Fall through to local token check only if not a valid firebase token
+        } catch (err) {
+          if (looksLikeJwt) {
+            console.warn('Firebase token verification failed:', err instanceof Error ? err.message : err);
+            return res.status(401).json({
+              error: 'Invalid or expired Firebase session token. Please sign in again.',
+            });
+          }
         }
+      } else if (looksLikeJwt) {
+        return res.status(401).json({
+          error:
+            'Backend Firebase Admin SDK is not configured on the server (missing FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, or FIREBASE_PRIVATE_KEY). Add server Firebase credentials or use Demo Workspace.',
+        });
       }
 
       // 2. Try local signed session token

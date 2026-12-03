@@ -1,13 +1,13 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
-  onAuthStateChanged,
+  onIdTokenChanged,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut as firebaseSignOut,
   updateProfile as firebaseUpdateProfile,
 } from 'firebase/auth';
-import { auth, googleProvider, isClientFirebaseConfigured } from '../config/firebase';
+import { auth, formatFirebaseAuthError, googleProvider, isClientFirebaseConfigured } from '../config/firebase';
 import {
   apiFetch,
   getStoredDemoUid,
@@ -48,6 +48,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [status, setStatus] = useState<ServiceStatus | null>(null);
   const [loading, setLoading] = useState(true);
+  const skipObserverRef = useRef(false);
 
   const loadStatus = useCallback(async () => {
     try {
@@ -78,10 +79,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const verifySessionStrict = useCallback(async (idToken: string) => {
+    try {
+      const data = await apiFetch<{ user: SessionUser }>('/api/auth/session', {}, idToken);
+      setStoredToken(idToken);
+      setStoredDemoUid(null);
+      setUser(data.user);
+    } catch (err) {
+      if (isClientFirebaseConfigured && auth) {
+        await firebaseSignOut(auth).catch(() => {});
+      }
+      setStoredToken(null);
+      setStoredDemoUid(null);
+      setUser(null);
+      throw err;
+    }
+  }, []);
+
   useEffect(() => {
     loadStatus();
     if (isClientFirebaseConfigured && auth) {
-      const unsub = onAuthStateChanged(auth, async (fbUser) => {
+      const unsub = onIdTokenChanged(auth, async (fbUser) => {
+        if (skipObserverRef.current) return;
         if (fbUser) {
           const idToken = await fbUser.getIdToken();
           setStoredToken(idToken);
@@ -99,12 +118,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const loginWithEmail = async (email: string, password: string) => {
     if (isClientFirebaseConfigured && auth) {
-      const cred = await signInWithEmailAndPassword(auth, email, password);
-      const idToken = await cred.user.getIdToken();
-      setStoredToken(idToken);
-      setStoredDemoUid(null);
-      await restoreSession(idToken);
-      return;
+      skipObserverRef.current = true;
+      try {
+        const cred = await signInWithEmailAndPassword(auth, email, password);
+        const idToken = await cred.user.getIdToken();
+        await verifySessionStrict(idToken);
+        return;
+      } catch (err) {
+        throw new Error(formatFirebaseAuthError(err, 'Unable to sign in'));
+      } finally {
+        skipObserverRef.current = false;
+      }
     }
     const res = await apiFetch<{ token: string; user: SessionUser }>('/api/auth/login', {
       method: 'POST',
@@ -117,13 +141,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const registerWithEmail = async (email: string, password: string, displayName: string) => {
     if (isClientFirebaseConfigured && auth) {
-      const cred = await createUserWithEmailAndPassword(auth, email, password);
-      await firebaseUpdateProfile(cred.user, { displayName });
-      const idToken = await cred.user.getIdToken();
-      setStoredToken(idToken);
-      setStoredDemoUid(null);
-      await restoreSession(idToken);
-      return;
+      skipObserverRef.current = true;
+      try {
+        const cred = await createUserWithEmailAndPassword(auth, email, password);
+        await firebaseUpdateProfile(cred.user, { displayName });
+        const idToken = await cred.user.getIdToken(true);
+        await verifySessionStrict(idToken);
+        return;
+      } catch (err) {
+        throw new Error(formatFirebaseAuthError(err, 'Registration failed'));
+      } finally {
+        skipObserverRef.current = false;
+      }
     }
     const res = await apiFetch<{ token: string; user: SessionUser }>('/api/auth/register', {
       method: 'POST',
@@ -138,11 +167,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!isClientFirebaseConfigured || !auth) {
       throw new Error('Google Sign-In requires Firebase Web SDK configuration in .env.');
     }
-    const cred = await signInWithPopup(auth, googleProvider);
-    const idToken = await cred.user.getIdToken();
-    setStoredToken(idToken);
-    setStoredDemoUid(null);
-    await restoreSession(idToken);
+    skipObserverRef.current = true;
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      const idToken = await cred.user.getIdToken();
+      await verifySessionStrict(idToken);
+    } catch (err) {
+      throw new Error(formatFirebaseAuthError(err, 'Google sign-in failed'));
+    } finally {
+      skipObserverRef.current = false;
+    }
   };
 
   const enterDemoMode = async (variant: 'populated' | 'fresh' = 'populated') => {

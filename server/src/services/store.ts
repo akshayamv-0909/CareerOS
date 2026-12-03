@@ -69,17 +69,36 @@ let firestoreDb: admin.firestore.Firestore | null = null;
 let firebaseAuth: admin.auth.Auth | null = null;
 
 if (isFirebaseConfigured()) {
-  if (!admin.apps.length) {
-    admin.initializeApp({
-      credential: admin.credential.cert({
-        projectId: env.firebaseProjectId,
-        clientEmail: env.firebaseClientEmail,
-        privateKey: env.firebasePrivateKey,
-      }),
-    });
+  try {
+    if (!admin.apps.length) {
+      admin.initializeApp({
+        credential: admin.credential.cert({
+          projectId: env.firebaseProjectId,
+          clientEmail: env.firebaseClientEmail,
+          privateKey: env.firebasePrivateKey,
+        }),
+      });
+    }
+    firestoreDb = admin.firestore();
+    try {
+      firestoreDb.settings({ ignoreUndefinedProperties: true });
+    } catch {
+      // Settings already applied on existing Firestore instance
+    }
+    firebaseAuth = admin.auth();
+  } catch (err) {
+    console.error('Firebase Admin initialization failed:', err instanceof Error ? err.message : err);
+    firestoreDb = null;
+    firebaseAuth = null;
   }
-  firestoreDb = admin.firestore();
-  firebaseAuth = admin.auth();
+}
+
+export function setFirestoreTestAdapters(
+  db: admin.firestore.Firestore | null,
+  authInstance: admin.auth.Auth | null
+) {
+  firestoreDb = db;
+  firebaseAuth = authInstance;
 }
 
 // In production / Firebase-configured mode (e.g. Render), keep Demo Mode purely in-memory
@@ -548,10 +567,17 @@ export const store = {
       milestones: bundle.roadmap.milestones.map((m) => {
         if (patch.milestoneId && m.id === patch.milestoneId) {
           const done = patch.completed ?? !m.completed;
+          if (done) {
+            return {
+              ...m,
+              completed: true,
+              completed_at: now,
+            };
+          }
+          const { completed_at: _removed, ...rest } = m;
           return {
-            ...m,
-            completed: done,
-            completed_at: done ? now : undefined,
+            ...rest,
+            completed: false,
           };
         }
         return m;

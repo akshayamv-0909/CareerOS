@@ -62,12 +62,19 @@ npm run dev
 * Frontend (Vite): `http://localhost:5173`
 * Backend API (Express): `http://localhost:8080`
 
-Typecheck & production build:
+Typecheck, automated test suite, and production build:
 ```bash
 npm run typecheck
+npm test
 npm run build
 npm start
 ```
+
+### Automated Test Suite
+`npm test` runs both backend and frontend Vitest suites:
+* **Server Unit Tests (`server/src/__tests__/unit.test.ts`):** Assessment scoring consistency, skill-gap percentage & word-boundary matching, Resume Analyser metric/skill extraction, and automatic expired-opportunity status closing.
+* **Backend API Integration Tests (`server/src/__tests__/api.test.ts`):** Supertest checks against Express for `/api/health`, `/api/status`, Demo Mode authentication/isolation, catalog pagination (`limit`/`offset`), security response headers, and `compression` encoding.
+* **Frontend Component & Accessibility Tests (`client/src/__tests__/components.test.tsx`, `client/src/__tests__/workspace.test.tsx`):** React Testing Library + `axe-core` accessibility audits covering form error ARIA wiring, progressbars/checkboxes, `LandingPage`, `PublicLayout`, `ExploreCareersPage`, `LoginPage` Demo Mode, `DiscoverPage`, `RoadmapPage`, `WorkspaceLayout`, and `ContextualAgentDrawer` keyboard `Escape` handling.
 
 ---
 

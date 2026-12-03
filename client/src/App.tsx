@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AgentProvider, useAgent } from './context/AgentContext';
@@ -10,20 +10,48 @@ import { HowItWorksPage } from './pages/public/HowItWorksPage';
 import { ExploreCareersPage } from './pages/public/ExploreCareersPage';
 import { LoginPage } from './pages/public/LoginPage';
 import { RegisterPage } from './pages/public/RegisterPage';
-import { OverviewPage } from './pages/app/OverviewPage';
-import { ProfilePage } from './pages/app/ProfilePage';
-import { DiscoverPage } from './pages/app/DiscoverPage';
-import { CareerDetailPage } from './pages/app/CareerDetailPage';
-import { RoadmapPage } from './pages/app/RoadmapPage';
-import { LearnPage } from './pages/app/LearnPage';
-import { BuildPage } from './pages/app/BuildPage';
-import { OpportunitiesPage } from './pages/app/OpportunitiesPage';
-import { IdentityPage } from './pages/app/IdentityPage';
-import { JobsPage } from './pages/app/JobsPage';
-import { ApplicationsPage } from './pages/app/ApplicationsPage';
-import { CompanionPage } from './pages/app/CompanionPage';
-import { AdminDatasetsPage } from './pages/admin/AdminDatasetsPage';
 import { LoadingSkeleton } from './components/ui/States';
+
+// Lazy-load workspace & admin routes so initial public bundle stays lean
+const OverviewPage = lazy(() =>
+  import('./pages/app/OverviewPage').then((m) => ({ default: m.OverviewPage }))
+);
+const ProfilePage = lazy(() =>
+  import('./pages/app/ProfilePage').then((m) => ({ default: m.ProfilePage }))
+);
+const DiscoverPage = lazy(() =>
+  import('./pages/app/DiscoverPage').then((m) => ({ default: m.DiscoverPage }))
+);
+const CareerDetailPage = lazy(() =>
+  import('./pages/app/CareerDetailPage').then((m) => ({ default: m.CareerDetailPage }))
+);
+const RoadmapPage = lazy(() =>
+  import('./pages/app/RoadmapPage').then((m) => ({ default: m.RoadmapPage }))
+);
+const LearnPage = lazy(() =>
+  import('./pages/app/LearnPage').then((m) => ({ default: m.LearnPage }))
+);
+const BuildPage = lazy(() =>
+  import('./pages/app/BuildPage').then((m) => ({ default: m.BuildPage }))
+);
+const OpportunitiesPage = lazy(() =>
+  import('./pages/app/OpportunitiesPage').then((m) => ({ default: m.OpportunitiesPage }))
+);
+const IdentityPage = lazy(() =>
+  import('./pages/app/IdentityPage').then((m) => ({ default: m.IdentityPage }))
+);
+const JobsPage = lazy(() =>
+  import('./pages/app/JobsPage').then((m) => ({ default: m.JobsPage }))
+);
+const ApplicationsPage = lazy(() =>
+  import('./pages/app/ApplicationsPage').then((m) => ({ default: m.ApplicationsPage }))
+);
+const CompanionPage = lazy(() =>
+  import('./pages/app/CompanionPage').then((m) => ({ default: m.CompanionPage }))
+);
+const AdminDatasetsPage = lazy(() =>
+  import('./pages/admin/AdminDatasetsPage').then((m) => ({ default: m.AdminDatasetsPage }))
+);
 
 function WorkspaceShellWithAgent() {
   const { user, status, signOut } = useAuth();
@@ -58,7 +86,15 @@ function ProtectedWorkspace() {
 
   return (
     <AgentProvider>
-      <WorkspaceShellWithAgent />
+      <Suspense
+        fallback={
+          <div className="max-w-4xl mx-auto p-8">
+            <LoadingSkeleton rows={4} />
+          </div>
+        }
+      >
+        <WorkspaceShellWithAgent />
+      </Suspense>
     </AgentProvider>
   );
 }

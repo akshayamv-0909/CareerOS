@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Plus, Save, X } from 'lucide-react';
 import { apiFetch } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import { useAgentModule } from '../../context/AgentContext';
 import { Button, Input, PageHeader, Panel, Select, Textarea } from '../../components/ui/Primitives';
 import { ErrorBanner, LoadingSkeleton } from '../../components/ui/States';
@@ -108,6 +109,7 @@ function TagSelector({
 
 export function ProfilePage() {
   useAgentModule('profile', null);
+  const { updateUserDisplayName } = useAuth();
   const [profile, setProfile] = useState<StudentProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -143,6 +145,7 @@ export function ProfilePage() {
         body: JSON.stringify(profile),
       });
       setProfile(res.profile);
+      updateUserDisplayName(res.profile.display_name);
       setSavedNotice(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save profile');

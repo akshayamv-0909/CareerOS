@@ -8,16 +8,19 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server/src/index.js",
     "seed:firestore": "node dist/server/src/scripts/seedFirestore.js",
+    "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "@google/genai": "^0.14.0",
+    "@types/compression": "^1.8.1",
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.0",
     "@types/multer": "^1.4.12",
     "@types/node": "^22.13.0",
     "@types/pdf-parse": "^1.1.4",
     "careeros": "file:..",
+    "compression": "^1.8.2",
     "cors": "^2.8.5",
     "csv-parse": "^5.6.0",
     "dotenv": "^16.4.7",
@@ -29,6 +32,9 @@
     "zod": "^3.24.2"
   },
   "devDependencies": {
-    "tsx": "^4.19.3"
+    "@types/supertest": "^7.2.1",
+    "supertest": "^7.3.2",
+    "tsx": "^4.19.3",
+    "vitest": "^5.1.2"
   }
 }

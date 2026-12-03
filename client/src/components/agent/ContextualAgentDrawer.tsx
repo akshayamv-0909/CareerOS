@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bot, Check, Maximize2, Send, Trash2, X } from 'lucide-react';
 import { useAgent } from '../../context/AgentContext';
@@ -51,6 +51,22 @@ export function ContextualAgentDrawer() {
     clearHistory,
   } = useAgent();
   const [input, setInput] = useState('');
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeDrawer();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [drawerOpen, closeDrawer]);
+
+  useEffect(() => {
+    if (drawerOpen) {
+      bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
+  }, [drawerOpen, messages.length]);
 
   if (!drawerOpen) return null;
 
@@ -68,7 +84,12 @@ export function ContextualAgentDrawer() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="AI Career Companion"
+      className="fixed inset-0 z-50 flex justify-end"
+    >
       <div
         className="flex-1 bg-[#172C43]/30"
         onClick={closeDrawer}
@@ -92,26 +113,28 @@ export function ContextualAgentDrawer() {
             <Link
               to="/app/companion"
               onClick={closeDrawer}
-              className="p-1.5 text-[#4A6075] hover:text-[#172C43] rounded"
+              className="p-1.5 text-[#3E5266] hover:text-[#172C43] rounded"
               title="Open full page"
+              aria-label="Open full page"
             >
-              <Maximize2 className="w-4 h-4" />
+              <Maximize2 className="w-4 h-4" aria-hidden="true" />
             </Link>
             <button
               type="button"
               onClick={clearHistory}
-              className="p-1.5 text-[#4A6075] hover:text-[#172C43] rounded"
+              className="p-1.5 text-[#3E5266] hover:text-[#172C43] rounded"
               title="Clear history"
+              aria-label="Clear history"
             >
-              <Trash2 className="w-4 h-4" />
+              <Trash2 className="w-4 h-4" aria-hidden="true" />
             </button>
             <button
               type="button"
               onClick={closeDrawer}
-              className="p-1.5 text-[#4A6075] hover:text-[#172C43] rounded"
+              className="p-1.5 text-[#3E5266] hover:text-[#172C43] rounded"
               aria-label="Close assistant"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -199,6 +222,7 @@ export function ContextualAgentDrawer() {
               )}
             </div>
           ))}
+          <div ref={bottomRef} />
         </div>
 
         {/* Suggestions + Input */}
@@ -219,13 +243,20 @@ export function ContextualAgentDrawer() {
           <form onSubmit={handleSend} className="flex gap-2">
             <input
               type="text"
+              aria-label="Message AI Career Companion"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Ask CareerOS Companion..."
-              className="flex-1 px-3 py-2 text-xs bg-white border border-[#E1E5E2] rounded-md focus:outline-none focus:border-[#527C70]"
+              className="flex-1 px-3 py-2 text-xs bg-white border border-[#CBD2CE] rounded-md focus:outline-none focus:border-[#3E6358]"
             />
-            <Button type="submit" variant="secondary" size="sm" disabled={sending || !input.trim()}>
-              <Send className="w-3.5 h-3.5" />
+            <Button
+              type="submit"
+              variant="secondary"
+              size="sm"
+              aria-label="Send message"
+              disabled={sending || !input.trim()}
+            >
+              <Send className="w-3.5 h-3.5" aria-hidden="true" />
             </Button>
           </form>
         </div>

@@ -18,12 +18,19 @@ export async function extractPdfText(buffer: Buffer): Promise<string> {
   return (data.text || '').trim();
 }
 
+function escapeRegex(val: string): string {
+  return val.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 export function extractSkillsFromText(text: string, skills: SkillRecord[]): string[] {
-  const lower = text.toLowerCase();
   const matched: string[] = [];
   for (const sk of skills) {
-    const terms = [sk.name.toLowerCase(), ...sk.aliases.map((a) => a.toLowerCase())];
-    if (terms.some((t) => lower.includes(t))) {
+    const terms = [sk.name, ...sk.aliases].map((t) => t.trim()).filter(Boolean);
+    const hit = terms.some((term) => {
+      const pattern = new RegExp(`(?<![a-z0-9])${escapeRegex(term)}(?![a-z0-9])`, 'i');
+      return pattern.test(text);
+    });
+    if (hit) {
       matched.push(sk.name);
     }
   }
@@ -47,7 +54,7 @@ export async function analyseResumeContent(params: {
   const hasGithub = lower.includes('github.com') || Boolean(profile.github_url);
   const hasLinkedin = lower.includes('linkedin.com') || Boolean(profile.linkedin_url);
   const hasEducation = /b\.?tech|b\.?e\.|bachelor|university|college|cgpa|gpa/.test(lower);
-  const hasMetrics = /\d+%|\d+x|rmse|accuracy|latency|users|ms\b/.test(lower);
+  const hasMetrics = /\d+%|\d+x|\b(rmse|mae|r2|f1|auc|roc|precision|recall|accuracy|latency|users|ms)\b/i.test(lower);
   const hasProjectsSection = /project|built|developed|implemented|deployed/.test(lower);
 
   const requiredForRole = career?.required_skills || [];

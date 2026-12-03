@@ -16,6 +16,7 @@ import { useAgentModule } from '../../context/AgentContext';
 import {
   Badge,
   Button,
+  buttonClasses,
   PageHeader,
   Panel,
   ProgressBar,
@@ -654,10 +655,11 @@ export function DiscoverPage() {
                               <Bookmark className="w-3.5 h-3.5" />
                               {isSaved ? 'Saved' : 'Save'}
                             </Button>
-                            <Link to={`/app/discover/${rec.career_id}`}>
-                              <Button type="button" size="sm" variant="ghost">
-                                Details
-                              </Button>
+                            <Link
+                              to={`/app/discover/${rec.career_id}`}
+                              className={buttonClasses({ variant: 'ghost', size: 'sm' })}
+                            >
+                              Details
                             </Link>
                           </div>
                         </div>

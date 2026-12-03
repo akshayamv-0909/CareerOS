@@ -13,6 +13,11 @@
     color: #172C43;
     letter-spacing: -0.015em;
   }
+
+  :focus-visible {
+    outline: 2px solid #3E6358;
+    outline-offset: 2px;
+  }
 }
 
 /* Restrained scrollbar styling */

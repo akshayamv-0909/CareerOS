@@ -241,8 +241,16 @@ opportunitiesRouter.get('/', async (req: AuthenticatedRequest, res) => {
     return true;
   });
 
+  const offset = Math.max(0, Number(req.query.offset || 0) || 0);
+  const limitParam = Number(req.query.limit || 0);
+  const paginated =
+    limitParam > 0 ? filtered.slice(offset, offset + Math.min(limitParam, 100)) : filtered;
+
   res.json({
-    opportunities: filtered,
+    opportunities: paginated,
+    total: filtered.length,
+    offset,
+    limit: limitParam > 0 ? limitParam : filtered.length,
     savedOpportunityIds: bundle.savedOpportunityIds,
   });
 });
@@ -390,7 +398,18 @@ jobsRouter.get('/', async (req: AuthenticatedRequest, res) => {
       };
     });
 
-  res.json({ jobs, applications: bundle.applications });
+  const offset = Math.max(0, Number(req.query.offset || 0) || 0);
+  const limitParam = Number(req.query.limit || 0);
+  const paginatedJobs =
+    limitParam > 0 ? jobs.slice(offset, offset + Math.min(limitParam, 100)) : jobs;
+
+  res.json({
+    jobs: paginatedJobs,
+    total: jobs.length,
+    offset,
+    limit: limitParam > 0 ? limitParam : jobs.length,
+    applications: bundle.applications,
+  });
 });
 
 jobsRouter.post('/applications', async (req: AuthenticatedRequest, res) => {

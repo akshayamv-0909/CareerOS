@@ -119,8 +119,12 @@ export function LearnPage() {
           <div className="h-44 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-                <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#4A6075' }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#4A6075' }} />
+                <XAxis
+                  dataKey="name"
+                  interval={0}
+                  tick={{ fontSize: 10, fill: '#263F58' }}
+                />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#263F58' }} />
                 <Tooltip />
                 <Bar dataKey="count" fill="#527C70" radius={[4, 4, 0, 0]} />
               </BarChart>

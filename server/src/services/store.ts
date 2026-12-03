@@ -102,6 +102,13 @@ function isDemoUid(uid: string): boolean {
   return uid === DEMO_STUDENT_UID || uid === DEMO_FRESH_UID;
 }
 
+let catalogCache: { data: RuntimeStoreData['catalog']; expiresAt: number } | null = null;
+const CATALOG_CACHE_TTL_MS = 30_000;
+
+export function invalidateCatalogCache() {
+  catalogCache = null;
+}
+
 function createInitialStore(): RuntimeStoreData {
   return {
     users: {},
@@ -148,6 +155,7 @@ function loadLocalStore(): RuntimeStoreData {
       if (!parsed.bundles[DEMO_FRESH_UID]) {
         parsed.bundles[DEMO_FRESH_UID] = createFreshDemoBundle(DEMO_FRESH_UID);
       }
+      parsed.catalog.skills = [...SEED_SKILLS];
       return parsed;
     }
   } catch {
@@ -223,6 +231,13 @@ export const store = {
   },
 
   async getCatalog() {
+    if (catalogCache && Date.now() < catalogCache.expiresAt) {
+      return {
+        ...catalogCache.data,
+        opportunities: catalogCache.data.opportunities.map(evaluateOpportunityStatus),
+      };
+    }
+
     if (firestoreDb) {
       // Read from Firestore if populated, else fallback to seed catalog
       const careersSnap = await firestoreDb.collection('careers').get();
@@ -234,7 +249,7 @@ export const store = {
           firestoreDb.collection('opportunities').get(),
           firestoreDb.collection('jobs').get(),
         ]);
-        return {
+        const data: RuntimeStoreData['catalog'] = {
           careers: careersSnap.docs.map((d) => d.data() as CareerRecord),
           skills: skillsSnap.empty ? SEED_SKILLS : skillsSnap.docs.map((d) => d.data() as SkillRecord),
           courses: coursesSnap.empty ? SEED_COURSES : coursesSnap.docs.map((d) => d.data() as CourseRecord),
@@ -245,13 +260,17 @@ export const store = {
           ).map(evaluateOpportunityStatus),
           jobs: jobsSnap.empty ? SEED_JOBS : jobsSnap.docs.map((d) => d.data() as JobRecord),
         };
+        catalogCache = { data, expiresAt: Date.now() + CATALOG_CACHE_TTL_MS };
+        return data;
       }
     }
     const local = loadLocalStore();
-    return {
+    const data = {
       ...local.catalog,
       opportunities: local.catalog.opportunities.map(evaluateOpportunityStatus),
     };
+    catalogCache = { data, expiresAt: Date.now() + CATALOG_CACHE_TTL_MS };
+    return data;
   },
 
   async registerLocalUser(email: string, password: string, displayName: string): Promise<LocalUserAccount> {
@@ -586,6 +605,7 @@ export const store = {
     records: (CareerRecord | CourseRecord | OpportunityRecord | ProjectRecord | JobRecord)[],
     report: ImportValidationReport
   ): Promise<void> {
+    invalidateCatalogCache();
     if (firestoreDb) {
       const batch = firestoreDb.batch();
       const idFieldMap: Record<DatasetCategory, string> = {

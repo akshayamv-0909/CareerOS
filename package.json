@@ -8,6 +8,7 @@
     "build": "npm --prefix client run build && npm --prefix server run build",
     "start": "npm --prefix server run start",
     "seed:firestore": "npm --prefix server run seed:firestore",
+    "test": "npm --prefix server test && npm --prefix client test",
     "typecheck": "npm --prefix client run typecheck && npm --prefix server run typecheck"
   },
   "devDependencies": {

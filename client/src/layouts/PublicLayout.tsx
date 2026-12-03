@@ -10,27 +10,35 @@ export function PublicLayout({ status }: { status: ServiceStatus | null }) {
 
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
     `text-sm font-medium transition-colors ${
-      isActive ? 'text-[#172C43] underline underline-offset-8 decoration-[#527C70] decoration-2' : 'text-[#4A6075] hover:text-[#172C43]'
+      isActive
+        ? 'text-[#172C43] underline underline-offset-8 decoration-[#3E6358] decoration-2'
+        : 'text-[#3E5266] hover:text-[#172C43]'
     }`;
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F5F6F4]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-3 focus:py-2 focus:bg-[#172C43] focus:text-white focus:rounded-md focus:text-xs"
+      >
+        Skip to main content
+      </a>
       <ServiceStatusNotice status={status} />
       <header className="bg-white border-b border-[#E1E5E2] sticky top-0 z-30">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <Link to="/" className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-md bg-[#172C43] text-white flex items-center justify-center">
-              <Compass className="w-4 h-4" />
+              <Compass className="w-4 h-4" aria-hidden="true" />
             </div>
             <div>
               <span className="text-base font-semibold text-[#172C43] tracking-tight">CareerOS</span>
-              <span className="hidden sm:inline-block ml-2 text-xs text-[#4A6075] border-l border-[#E1E5E2] pl-2">
+              <span className="hidden sm:inline-block ml-2 text-xs text-[#3E5266] border-l border-[#E1E5E2] pl-2">
                 Student Career Guidance
               </span>
             </div>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-7">
+          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-7">
             <NavLink to="/" end className={navLinkClass}>
               Overview
             </NavLink>
@@ -55,14 +63,18 @@ export function PublicLayout({ status }: { status: ServiceStatus | null }) {
             type="button"
             className="md:hidden p-2 text-[#172C43] rounded-md hover:bg-[#F5F6F4]"
             onClick={() => setMobileOpen((v) => !v)}
-            aria-label="Toggle navigation"
+            aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-expanded={mobileOpen}
           >
-            {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            {mobileOpen ? <X className="w-5 h-5" aria-hidden="true" /> : <Menu className="w-5 h-5" aria-hidden="true" />}
           </button>
         </div>
 
         {mobileOpen && (
-          <div className="md:hidden border-t border-[#E1E5E2] bg-white px-4 py-4 space-y-3">
+          <nav
+            aria-label="Mobile navigation"
+            className="md:hidden border-t border-[#E1E5E2] bg-white px-4 py-4 space-y-3"
+          >
             <div className="flex flex-col space-y-2">
               <Link to="/" onClick={() => setMobileOpen(false)} className="text-sm font-medium text-[#172C43] py-1">
                 Overview
@@ -90,16 +102,16 @@ export function PublicLayout({ status }: { status: ServiceStatus | null }) {
                 Get Started
               </Link>
             </div>
-          </div>
+          </nav>
         )}
       </header>
 
-      <main className="flex-1">
+      <main id="main-content" className="flex-1">
         <Outlet />
       </main>
 
       <footer className="bg-white border-t border-[#E1E5E2] mt-16">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#4A6075]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#3E5266]">
           <div>
             <p className="font-semibold text-[#172C43]">CareerOS — Personal Career Operating System</p>
             <p className="mt-1">

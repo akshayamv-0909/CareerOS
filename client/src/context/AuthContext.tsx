@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
@@ -38,6 +38,7 @@ interface AuthContextValue {
   loginWithGoogle: () => Promise<void>;
   enterDemoMode: (variant?: 'populated' | 'fresh') => Promise<void>;
   resetDemoWorkspace: (variant: 'populated' | 'fresh') => Promise<void>;
+  updateUserDisplayName: (displayName: string) => void;
   signOut: () => Promise<void>;
 }
 
@@ -164,32 +165,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(data.user);
   };
 
-  const signOut = async () => {
+  const updateUserDisplayName = useCallback((displayName: string) => {
+    setUser((prev) => (prev ? { ...prev, display_name: displayName } : prev));
+  }, []);
+
+  const signOut = useCallback(async () => {
     if (isClientFirebaseConfigured && auth) {
       await firebaseSignOut(auth).catch(() => {});
     }
     setStoredToken(null);
     setStoredDemoUid(null);
     setUser(null);
-  };
+  }, []);
 
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        status,
-        loading,
-        loginWithEmail,
-        registerWithEmail,
-        loginWithGoogle,
-        enterDemoMode,
-        resetDemoWorkspace,
-        signOut,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo(
+    () => ({
+      user,
+      status,
+      loading,
+      loginWithEmail,
+      registerWithEmail,
+      loginWithGoogle,
+      enterDemoMode,
+      resetDemoWorkspace,
+      updateUserDisplayName,
+      signOut,
+    }),
+    [user, status, loading, updateUserDisplayName, signOut]
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

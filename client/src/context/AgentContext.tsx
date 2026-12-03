@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../services/api';
 import { useAuth } from './AuthContext';
 import type {
@@ -112,26 +112,38 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
     setMessages([]);
   }, []);
 
-  return (
-    <AgentContext.Provider
-      value={{
-        context,
-        drawerOpen,
-        messages,
-        loadingHistory,
-        sending,
-        error,
-        openDrawer,
-        closeDrawer,
-        setModuleContext,
-        sendMessage,
-        confirmAction,
-        clearHistory,
-      }}
-    >
-      {children}
-    </AgentContext.Provider>
+  const value = useMemo(
+    () => ({
+      context,
+      drawerOpen,
+      messages,
+      loadingHistory,
+      sending,
+      error,
+      openDrawer,
+      closeDrawer,
+      setModuleContext,
+      sendMessage,
+      confirmAction,
+      clearHistory,
+    }),
+    [
+      context,
+      drawerOpen,
+      messages,
+      loadingHistory,
+      sending,
+      error,
+      openDrawer,
+      closeDrawer,
+      setModuleContext,
+      sendMessage,
+      confirmAction,
+      clearHistory,
+    ]
   );
+
+  return <AgentContext.Provider value={value}>{children}</AgentContext.Provider>;
 }
 
 export function useAgent() {

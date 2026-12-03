@@ -193,9 +193,10 @@ export function BuildPage() {
                   <Button
                     size="sm"
                     variant="outline"
+                    aria-label={`Save GitHub repository URL for ${p.title}`}
                     onClick={() => updateStatus(p.project_id, status || 'in_progress')}
                   >
-                    <Save className="w-3.5 h-3.5" />
+                    <Save className="w-3.5 h-3.5" aria-hidden="true" />
                   </Button>
                 </div>
 

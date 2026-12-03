@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Bot, Check, Send, Trash2 } from 'lucide-react';
 import { useAgent, useAgentModule } from '../../context/AgentContext';
 import { useAuth } from '../../context/AuthContext';
@@ -41,6 +41,11 @@ export function CompanionPage() {
   const { status } = useAuth();
   const { messages, sending, error, sendMessage, confirmAction, clearHistory } = useAgent();
   const [input, setInput] = useState('');
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [messages.length]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -146,6 +151,7 @@ export function CompanionPage() {
                 )}
               </div>
             ))}
+            <div ref={bottomRef} />
           </div>
 
           <form
@@ -154,10 +160,11 @@ export function CompanionPage() {
           >
             <input
               type="text"
+              aria-label="Ask AI Career Companion"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Ask about skill gaps, courses, projects, opportunities, resume, or internships..."
-              className="flex-1 px-3 py-2 text-sm bg-white border border-[#E1E5E2] rounded-md focus:outline-none focus:border-[#527C70]"
+              className="flex-1 px-3 py-2 text-sm bg-white border border-[#CBD2CE] rounded-md focus:outline-none focus:border-[#3E6358]"
             />
             <Button type="submit" variant="secondary" disabled={sending || !input.trim()}>
               <Send className="w-4 h-4" />

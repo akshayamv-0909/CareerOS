@@ -67,6 +67,9 @@ export function OpportunitiesPage() {
         eyebrow="3. Career Launch · Opportunities Hub"
         title="Hackathons, Fellowships & Competitions"
         description="Discover curated opportunities with clear eligibility, automatic expired-deadline detection, and verified source attribution."
+        actions={
+          <Badge tone="sage">Bookmarked ({savedIds.length})</Badge>
+        }
       />
 
       {/* Filters */}

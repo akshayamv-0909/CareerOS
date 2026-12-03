@@ -17,7 +17,6 @@ import {
   PageHeader,
   Panel,
   ProgressBar,
-  Select,
   Textarea,
 } from '../../components/ui/Primitives';
 import { EmptyState, ErrorBanner, LoadingSkeleton } from '../../components/ui/States';
@@ -306,8 +305,10 @@ export function RoadmapPage() {
                   <div className="flex items-start gap-3">
                     <button
                       type="button"
+                      role="checkbox"
+                      aria-checked={ms.completed}
                       onClick={() => handleToggleMilestone(ms.id, ms.completed)}
-                      className="mt-0.5 text-[#527C70] hover:text-[#172C43]"
+                      className="mt-0.5 text-[#3E6358] hover:text-[#172C43]"
                       aria-label={`Toggle milestone ${ms.title}`}
                     >
                       {ms.completed ? (

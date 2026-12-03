@@ -137,11 +137,12 @@ export function WorkspaceLayout({
         ))}
       </nav>
 
-      <div className="p-2.5 border-t border-[#E1E5E2] bg-[#F5F6F4] space-y-1.5 shrink-0">
+      <div className="p-2.5 border-t border-[#E1E5E2] bg-[#F5F6F4] space-y-2 shrink-0">
         <div className="text-xs">
           <p className="font-medium text-[#172C43] truncate">{userLabel}</p>
           <p className="text-[#3E5266]">{isDemo ? 'Demo Student Workspace' : 'Authenticated Student'}</p>
         </div>
+        <ServiceStatusNotice status={status} compact />
         {onSignOut && (
           <Button variant="outline" size="sm" className="w-full" onClick={onSignOut}>
             Sign Out / Switch Mode
@@ -180,7 +181,6 @@ export function WorkspaceLayout({
       )}
 
       <div className="flex-1 flex flex-col min-w-0">
-        <ServiceStatusNotice status={status} />
         <header className="h-14 bg-white border-b border-[#E1E5E2] px-4 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-20">
           <div className="flex items-center gap-3 min-w-0">
             <button

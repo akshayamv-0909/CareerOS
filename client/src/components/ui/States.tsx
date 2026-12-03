@@ -77,7 +77,13 @@ export function ErrorBanner({
   );
 }
 
-export function ServiceStatusNotice({ status }: { status: ServiceStatus | null }) {
+export function ServiceStatusNotice({
+  status,
+  compact = false,
+}: {
+  status: ServiceStatus | null;
+  compact?: boolean;
+}) {
   if (!status) return null;
   if (status.firebaseConfigured && status.geminiConfigured) return null;
 
@@ -88,16 +94,20 @@ export function ServiceStatusNotice({ status }: { status: ServiceStatus | null }
   return (
     <div
       role="status"
-      className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-[#FEF7E6] border-b border-[#E8C987] text-xs text-[#6E4000]"
+      className={
+        compact
+          ? 'flex flex-col gap-1 pt-1.5 border-t border-[#E1E5E2] text-[11px] text-[#3E5266]'
+          : 'flex flex-wrap items-center gap-2 text-xs text-[#3E5266]'
+      }
     >
-      <div className="flex items-center gap-2">
-        <Info className="w-4 h-4 shrink-0" aria-hidden="true" />
-        <span>
-          <strong>Demo Mode Active:</strong> {missing.join(' & ')} not configured in{' '}
-          <code className="font-mono bg-white/80 px-1 rounded">.env</code>. Using local demo
-          persistence and transparent deterministic fallbacks (never misrepresented as live AI/DB).
-        </span>
-      </div>
+      <Badge tone="amber" className="self-start">
+        <Info className="w-3 h-3" aria-hidden="true" />
+        Demo Mode
+      </Badge>
+      <span className="leading-snug">
+        {missing.join(' & ')} live integrations not configured — using local demo persistence and
+        deterministic fallbacks.
+      </span>
     </div>
   );
 }

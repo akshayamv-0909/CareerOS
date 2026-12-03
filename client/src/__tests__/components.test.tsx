@@ -61,13 +61,19 @@ describe('Design System & Accessibility tests', () => {
     await expectNoSeriousAxeViolations(container);
   });
 
-  it('renders PublicLayout mobile navigation toggle with accessible expanded state', async () => {
+  it('renders PublicLayout with subtle footer Demo Mode status indicator and accessible mobile toggle', async () => {
     const user = userEvent.setup();
-    render(
+    const { container } = render(
       <MemoryRouter>
         <PublicLayout status={{ firebaseConfigured: false, geminiConfigured: false, mode: 'demo', geminiModel: 'gemini-2.5-flash' }} />
       </MemoryRouter>
     );
+    const statusBanner = screen.getByRole('status');
+    const footer = container.querySelector('footer');
+    expect(footer).toContainElement(statusBanner);
+    expect(statusBanner).toHaveTextContent(/Demo Mode/i);
+    expect(statusBanner).toHaveTextContent(/Firebase Firestore\/Auth & Gemini API live integrations not configured/i);
+
     const toggle = screen.getByRole('button', { name: /Open navigation menu/i });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await user.click(toggle);
@@ -75,6 +81,7 @@ describe('Design System & Accessibility tests', () => {
       'aria-expanded',
       'true'
     );
+    await expectNoSeriousAxeViolations(container);
   });
 
   it('filters ExploreCareersPage results cleanly and passes axe checks', async () => {

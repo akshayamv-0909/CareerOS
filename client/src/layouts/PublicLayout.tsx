@@ -23,7 +23,6 @@ export function PublicLayout({ status }: { status: ServiceStatus | null }) {
       >
         Skip to main content
       </a>
-      <ServiceStatusNotice status={status} />
       <header className="bg-white border-b border-[#E1E5E2] sticky top-0 z-30">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <Link to="/" className="flex items-center gap-2.5">
@@ -111,24 +110,31 @@ export function PublicLayout({ status }: { status: ServiceStatus | null }) {
       </main>
 
       <footer className="bg-white border-t border-[#E1E5E2] mt-16">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#3E5266]">
-          <div>
-            <p className="font-semibold text-[#172C43]">CareerOS — Personal Career Operating System</p>
-            <p className="mt-1">
-              Structured career guidance for undergraduate engineering students. Recommendations are advisory guidance, not guarantees.
-            </p>
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-4 text-xs text-[#3E5266]">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div>
+              <p className="font-semibold text-[#172C43]">CareerOS — Personal Career Operating System</p>
+              <p className="mt-1">
+                Structured career guidance for undergraduate engineering students. Recommendations are advisory guidance, not guarantees.
+              </p>
+            </div>
+            <div className="flex items-center gap-4">
+              <Link to="/explore" className="hover:text-[#172C43]">
+                Career Directory
+              </Link>
+              <Link to="/how-it-works" className="hover:text-[#172C43]">
+                Methodology
+              </Link>
+              <Link to="/admin" className="hover:text-[#172C43]">
+                Dataset Admin
+              </Link>
+            </div>
           </div>
-          <div className="flex items-center gap-4">
-            <Link to="/explore" className="hover:text-[#172C43]">
-              Career Directory
-            </Link>
-            <Link to="/how-it-works" className="hover:text-[#172C43]">
-              Methodology
-            </Link>
-            <Link to="/admin" className="hover:text-[#172C43]">
-              Dataset Admin
-            </Link>
-          </div>
+          {status && (!status.firebaseConfigured || !status.geminiConfigured) && (
+            <div className="pt-4 border-t border-[#E1E5E2]">
+              <ServiceStatusNotice status={status} />
+            </div>
+          )}
         </div>
       </footer>
     </div>

@@ -1,4 +1,7 @@
-# Render Blueprint — Free Node.js Web Service + Firebase Spark + Gemini Free Tier
+# Render Blueprint — Free Node.js Web Service
+# Deploys immediately in transparent Demo Mode with zero required external credentials.
+# To upgrade to Live Mode later, add GEMINI_API_KEY, FIREBASE_*, VITE_FIREBASE_*, and ADMIN_EMAILS
+# in Render Dashboard -> Service -> Environment and trigger a manual redeploy.
 services:
   - type: web
     name: careeros
@@ -13,21 +16,5 @@ services:
         value: production
       - key: GEMINI_MODEL
         value: gemini-2.5-flash
-      - key: GEMINI_API_KEY
-        sync: false
       - key: SESSION_SECRET
         generateValue: true
-      - key: FIREBASE_PROJECT_ID
-        sync: false
-      - key: FIREBASE_CLIENT_EMAIL
-        sync: false
-      - key: FIREBASE_PRIVATE_KEY
-        sync: false
-      - key: VITE_FIREBASE_API_KEY
-        sync: false
-      - key: VITE_FIREBASE_AUTH_DOMAIN
-        sync: false
-      - key: VITE_FIREBASE_PROJECT_ID
-        sync: false
-      - key: ADMIN_EMAILS
-        sync: false

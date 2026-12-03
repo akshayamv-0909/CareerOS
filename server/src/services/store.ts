@@ -86,9 +86,11 @@ if (isFirebaseConfigured()) {
 // so Demo sessions never rely on ephemeral container disk or touch live Firestore.
 const useInMemoryDemoOnly = Boolean(firestoreDb || env.nodeEnv === 'production');
 const memoryDemoState: {
+  users: Record<string, LocalUserAccount>;
   bundles: Record<string, DemoUserBundle>;
   conversations: Record<string, AgentMessage[]>;
 } = {
+  users: {},
   bundles: {
     [DEMO_STUDENT_UID]: createPopulatedDemoBundle(),
     [DEMO_FRESH_UID]: createFreshDemoBundle(DEMO_FRESH_UID),
@@ -123,7 +125,7 @@ function createInitialStore(): RuntimeStoreData {
 function loadLocalStore(): RuntimeStoreData {
   if (useInMemoryDemoOnly) {
     return {
-      users: {},
+      users: memoryDemoState.users,
       bundles: memoryDemoState.bundles,
       catalog: {
         careers: [...SEED_CAREERS],
@@ -158,6 +160,7 @@ function loadLocalStore(): RuntimeStoreData {
 
 function saveLocalStore(data: RuntimeStoreData): void {
   if (useInMemoryDemoOnly) {
+    memoryDemoState.users = data.users;
     memoryDemoState.bundles = data.bundles;
     memoryDemoState.conversations = data.conversations || {};
     return;

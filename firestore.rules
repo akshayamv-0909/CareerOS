@@ -1,0 +1,85 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    // Public / Curated Catalog Collections (Read-only for students/public, Admin write only)
+    match /careers/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /skills/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /courses/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /projects/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /opportunities/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /jobs/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /import_logs/{docId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Private Student Collections (Strictly isolated per uid)
+    match /users/{uid} {
+      allow read, write: if isOwner(uid);
+    }
+    match /student_profiles/{uid} {
+      allow read, write: if isOwner(uid);
+    }
+    match /learning_progress/{uid} {
+      allow read, write: if isOwner(uid);
+    }
+    match /ai_conversations/{uid} {
+      allow read, write: if isOwner(uid);
+    }
+    match /weekly_plans/{planId} {
+      allow read, write: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
+    }
+    match /assessments/{docId} {
+      allow read, update, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
+    }
+    match /roadmaps/{docId} {
+      allow read, update, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
+    }
+    match /saved_opportunities/{docId} {
+      allow read, update, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
+    }
+    match /applications/{docId} {
+      allow read, update, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
+    }
+    match /resumes/{docId} {
+      allow read, update, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
+    }
+  }
+}

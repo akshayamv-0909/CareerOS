@@ -1,0 +1,50 @@
+# Dependencies
+node_modules/
+client/node_modules/
+server/node_modules/
+
+# Build & Vite outputs
+dist/
+client/dist/
+server/dist/
+build/
+.vite/
+
+# Environment files (exclude all except .env.example)
+.env
+.env.*
+!.env.example
+
+# Runtime & private student data
+server/data/
+*runtime-store*.json
+uploads/
+server/uploads/
+resumes/
+
+# Firebase service account files, caches & private keys
+*firebase-adminsdk*.json
+service-account*.json
+serviceAccountKey*.json
+.firebase/
+*.pem
+*.key
+*.p12
+*.pfx
+
+# API keys, credentials & temporary secrets
+*credentials*.json
+*secret*.txt
+*.secret
+
+# Logs, caches & temporary files
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.cache/
+.DS_Store
+Thumbs.db
+coverage/
+*.tmp
+tmp/

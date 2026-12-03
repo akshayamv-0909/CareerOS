@@ -1,0 +1,40 @@
+import dotenv from 'dotenv';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import type { ServiceStatus } from '../../../shared/types.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
+
+export const env = {
+  port: Number(process.env.PORT || 8080),
+  nodeEnv: process.env.NODE_ENV || 'development',
+  geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
+  geminiModel: (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim(),
+  firebaseProjectId: (process.env.FIREBASE_PROJECT_ID || '').trim(),
+  firebaseClientEmail: (process.env.FIREBASE_CLIENT_EMAIL || '').trim(),
+  firebasePrivateKey: (process.env.FIREBASE_PRIVATE_KEY || '').replace(/\\n/g, '\n').trim(),
+  adminEmails: (process.env.ADMIN_EMAILS || 'admin@careeros.local')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean),
+};
+
+export function isFirebaseConfigured(): boolean {
+  return Boolean(env.firebaseProjectId && env.firebaseClientEmail && env.firebasePrivateKey);
+}
+
+export function isGeminiConfigured(): boolean {
+  return Boolean(env.geminiApiKey);
+}
+
+export function getServiceStatus(): ServiceStatus {
+  const firebaseConfigured = isFirebaseConfigured();
+  const geminiConfigured = isGeminiConfigured();
+  return {
+    firebaseConfigured,
+    geminiConfigured,
+    mode: firebaseConfigured && geminiConfigured ? 'live' : 'demo',
+    geminiModel: env.geminiModel,
+  };
+}

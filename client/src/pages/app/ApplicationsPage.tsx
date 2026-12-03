@@ -1,0 +1,164 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ClipboardCheck, Trash2 } from 'lucide-react';
+import { apiFetch } from '../../services/api';
+import { useAgentModule } from '../../context/AgentContext';
+import { Badge, Button, PageHeader, Panel } from '../../components/ui/Primitives';
+import { EmptyState, ErrorBanner, LoadingSkeleton } from '../../components/ui/States';
+import type { ApplicationRecord, ApplicationStatus } from '@shared/types';
+
+const STATUSES: ApplicationStatus[] = [
+  'Interested',
+  'Saved',
+  'Applied',
+  'Interview',
+  'Rejected',
+  'Selected',
+];
+
+export function ApplicationsPage() {
+  useAgentModule('applications', null);
+  const [applications, setApplications] = useState<ApplicationRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await apiFetch<{ applications: ApplicationRecord[] }>('/api/jobs');
+      setApplications(res.applications);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load application tracker');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const handleUpdate = async (
+    applicationId: string,
+    patch: { status?: ApplicationStatus; notes?: string }
+  ) => {
+    const res = await apiFetch<{ applications: ApplicationRecord[] }>(
+      `/api/jobs/applications/${applicationId}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      }
+    );
+    setApplications(res.applications);
+  };
+
+  const handleDelete = async (applicationId: string) => {
+    const res = await apiFetch<{ applications: ApplicationRecord[] }>(
+      `/api/jobs/applications/${applicationId}`,
+      { method: 'DELETE' }
+    );
+    setApplications(res.applications);
+  };
+
+  if (loading) return <LoadingSkeleton rows={4} />;
+  if (error) return <ErrorBanner message={error} onRetry={load} />;
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="3. Career Launch · Application Tracking"
+        title="Internship & Job Application Tracker"
+        description="Track every stage manually from Interested through Selected. You remain in complete control of all submissions."
+        actions={
+          <Link to="/app/jobs">
+            <Button variant="secondary" size="sm">
+              Browse Internships & Jobs
+            </Button>
+          </Link>
+        }
+      />
+
+      {/* Status summary strip */}
+      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+        {STATUSES.map((st) => {
+          const count = applications.filter((a) => a.status === st).length;
+          return (
+            <Panel key={st} padding="sm" className="text-center">
+              <p className="text-lg font-semibold text-[#172C43]">{count}</p>
+              <p className="text-[11px] text-[#4A6075]">{st}</p>
+            </Panel>
+          );
+        })}
+      </div>
+
+      {applications.length === 0 ? (
+        <EmptyState
+          icon={<ClipboardCheck className="w-5 h-5" />}
+          title="No tracked applications yet"
+          description="Browse Internships and Jobs to compare role skills against your profile and add roles you want to track."
+        />
+      ) : (
+        <div className="space-y-3">
+          {applications.map((app) => (
+            <Panel key={app.application_id} className="space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-semibold text-[#172C43]">{app.role}</h2>
+                  <p className="text-xs text-[#527C70]">{app.company}</p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Badge tone={app.status === 'Selected' ? 'sage' : app.status === 'Rejected' ? 'danger' : 'navy'}>
+                    {app.status}
+                  </Badge>
+                  <select
+                    aria-label={`Status for ${app.role}`}
+                    value={app.status}
+                    onChange={(e) =>
+                      handleUpdate(app.application_id, {
+                        status: e.target.value as ApplicationStatus,
+                      })
+                    }
+                    className="px-2.5 py-1 text-xs bg-white border border-[#E1E5E2] rounded text-[#172C43]"
+                  >
+                    {STATUSES.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(app.application_id)}
+                    className="p-1.5 text-[#4A6075] hover:text-[#991B1B]"
+                    title="Remove tracked application"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <input
+                  type="text"
+                  defaultValue={app.notes}
+                  onBlur={(e) => {
+                    if (e.target.value !== app.notes) {
+                      handleUpdate(app.application_id, { notes: e.target.value });
+                    }
+                  }}
+                  placeholder="Add preparation or interview notes..."
+                  className="flex-1 min-w-[220px] px-2.5 py-1.5 bg-[#F5F6F4] border border-[#E1E5E2] rounded text-xs text-[#172C43]"
+                />
+                <span className="text-[11px] text-[#7A8C9E]">
+                  Updated {new Date(app.updated_at).toLocaleDateString()}
+                </span>
+              </div>
+            </Panel>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

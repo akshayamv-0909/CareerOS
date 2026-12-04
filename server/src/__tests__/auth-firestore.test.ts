@@ -136,6 +136,7 @@ const origEnv = {
   clientEmail: env.firebaseClientEmail,
   privateKey: env.firebasePrivateKey,
   geminiApiKey: env.geminiApiKey,
+  geminiModel: env.geminiModel,
   adminEmails: [...env.adminEmails],
 };
 
@@ -146,6 +147,7 @@ afterEach(() => {
   env.firebaseProjectId = origEnv.projectId;
   env.firebaseClientEmail = origEnv.clientEmail;
   env.firebasePrivateKey = origEnv.privateKey;
+  env.geminiModel = origEnv.geminiModel;
   env.geminiApiKey = origEnv.geminiApiKey;
   env.adminEmails = [...origEnv.adminEmails];
   vi.restoreAllMocks();
@@ -769,5 +771,30 @@ describe('Firebase Auth, Firestore Persistence & AI Integration', () => {
     const secondCallContents = generateMock.mock.calls[1][0].contents;
     expect(secondCallContents.length).toBeGreaterThanOrEqual(3);
     expect(secondCallContents[0].parts[0].text).toBe('First question about Python?');
+  });
+
+  it('automatically recovers from deprecated gemini-2.5-flash 404 by resolving to gemini-3.5-flash-lite', async () => {
+    env.geminiApiKey = 'AQ.TestValidKeyWithoutAIzaPrefixLength53Chars00000000';
+    env.geminiModel = 'gemini-2.5-flash';
+    const generateMock = vi.fn().mockImplementation(async ({ model }: { model: string }) => {
+      if (model === 'gemini-2.5-flash') {
+        throw new Error(
+          'got status: 404 Not Found. {"error":{"code":404,"message":"This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.5-flash-lite"}}'
+        );
+      }
+      return { text: 'GEMINI_LIVE_OK', functionCalls: [] };
+    });
+    geminiService.setGeminiTestClient({ models: { generateContent: generateMock } } as any);
+
+    const health = await request(app).get('/api/health/gemini?refresh=true');
+    expect(health.status).toBe(200);
+    expect(health.body.operational).toBe(true);
+    expect(health.body.model).toBe('gemini-3.5-flash-lite');
+    expect(health.body.geminiDiagnostics.keyLooksValidFormat).toBe(true);
+
+    const statusRes = await request(app).get('/api/status');
+    expect(statusRes.status).toBe(200);
+    expect(statusRes.body.geminiOperational).toBe(true);
+    expect(statusRes.body.geminiModel).toBe('gemini-3.5-flash-lite');
   });
 });

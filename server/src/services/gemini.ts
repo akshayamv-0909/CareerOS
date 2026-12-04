@@ -5,6 +5,55 @@ import type { AssessmentRecord, CareerRecommendation } from '../../../shared/typ
 
 let aiClient: GoogleGenAI | null = null;
 let cachedKey = '';
+let activeGeminiModel: string | null = null;
+
+const GEMINI_FALLBACK_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.5-flash',
+  'gemini-3.0-flash',
+  'gemini-2.5-flash-lite',
+];
+
+export function getEffectiveGeminiModel(): string {
+  return activeGeminiModel || env.geminiModel;
+}
+
+function isModelUnavailableError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err || '');
+  const status = err && typeof err === 'object' && 'status' in err ? (err as { status?: unknown }).status : null;
+  return (
+    status === 404 ||
+    /404|not found|no longer available|deprecated|unsupported.*model/i.test(msg)
+  );
+}
+
+export async function generateContentWithModelFallback(
+  ai: GoogleGenAI,
+  request: { contents: any; config?: any }
+) {
+  const candidates = Array.from(new Set([getEffectiveGeminiModel(), ...GEMINI_FALLBACK_MODELS]));
+  let lastErr: unknown;
+  for (const model of candidates) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: request.contents,
+        ...(request.config ? { config: request.config } : {}),
+      });
+      activeGeminiModel = model;
+      return { response, model };
+    } catch (err) {
+      lastErr = err;
+      if (!isModelUnavailableError(err)) {
+        throw err;
+      }
+      if (activeGeminiModel === model) {
+        activeGeminiModel = null;
+      }
+    }
+  }
+  throw lastErr;
+}
 
 const AI_CACHE_TTL_MS = 5 * 60_000;
 const PROBE_CACHE_TTL_MS = 60_000;
@@ -32,7 +81,7 @@ export function sanitizeGeminiError(err: unknown): string {
       : '';
   const raw = err instanceof Error ? err.message : String(err || 'Unknown Gemini error');
   // Never leak any API key or token substrings
-  const scrubbed = `${statusPart}${raw.replace(/AIza[0-9A-Za-z_-]{10,}/g, '[REDACTED_KEY]')}`.trim();
+  const scrubbed = `${statusPart}${raw.replace(/AIza[0-9A-Za-z_-]{10,}|AQ\.[0-9A-Za-z._-]{15,}/g, '[REDACTED_KEY]')}`.trim();
   if (/API_KEY_INVALID|API key not valid|invalid api key/i.test(scrubbed)) {
     return `GEMINI_API_KEY is rejected by Google AI (API_KEY_INVALID). (${scrubbed.slice(0, 180)})`;
   }
@@ -63,6 +112,7 @@ export function recordGeminiFailure(err: unknown) {
 
 export function clearGeminiCaches() {
   explanationCache.clear();
+  activeGeminiModel = null;
   runtimeState.operational = false;
   runtimeState.lastCheckedAt = null;
   runtimeState.lastLatencyMs = null;
@@ -90,14 +140,15 @@ export function getGeminiClient(): GoogleGenAI | null {
 export function getGeminiDiagnostics() {
   const key = env.geminiApiKey;
   const keyPresent = Boolean(key);
-  const keyLooksValidFormat = /^AIza[0-9A-Za-z_-]{20,}$/.test(key);
+  const keyLooksValidFormat = /^[A-Za-z0-9._-]{25,120}$/.test(key);
   return {
     keyPresent,
     keyLooksValidFormat,
     keyLength: key.length,
     keyStartsWithAIza: key.startsWith('AIza'),
     keyHasWhitespace: /\s/.test(key),
-    model: env.geminiModel,
+    model: getEffectiveGeminiModel(),
+    configuredModel: env.geminiModel,
     operational: keyPresent && runtimeState.operational,
     lastCheckedAt: runtimeState.lastCheckedAt,
     lastLatencyMs: runtimeState.lastLatencyMs,
@@ -147,8 +198,7 @@ export async function runGeminiDiagnosticProbe(forceRefresh = false): Promise<{
 
   const start = Date.now();
   try {
-    const response = await ai.models.generateContent({
-      model: env.geminiModel,
+    const { response, model } = await generateContentWithModelFallback(ai, {
       contents: 'Respond with the exact text: GEMINI_LIVE_OK',
     });
     const latencyMs = Date.now() - start;
@@ -158,7 +208,7 @@ export async function runGeminiDiagnosticProbe(forceRefresh = false): Promise<{
       return {
         connected: false,
         operational: false,
-        model: env.geminiModel,
+        model,
         latencyMs,
         checkedAt,
         sampleReply: null,
@@ -169,7 +219,7 @@ export async function runGeminiDiagnosticProbe(forceRefresh = false): Promise<{
     return {
       connected: true,
       operational: true,
-      model: env.geminiModel,
+      model,
       latencyMs,
       checkedAt,
       sampleReply: text.slice(0, 80),
@@ -178,27 +228,14 @@ export async function runGeminiDiagnosticProbe(forceRefresh = false): Promise<{
   } catch (err) {
     const latencyMs = Date.now() - start;
     recordGeminiFailure(err);
-    // Also test REST models list check cleanly (without exposing key) if model/key failed
-    let fallbackProbeNote: string | null = null;
-    try {
-      const alt = await ai.models.generateContent({
-        model: 'gemini-2.0-flash',
-        contents: 'Reply OK',
-      });
-      if ((alt.text || '').trim()) {
-        fallbackProbeNote = 'Note: gemini-2.0-flash responded OK with this key while configured model failed.';
-      }
-    } catch {
-      // ignore secondary probe failure
-    }
     return {
       connected: false,
       operational: false,
-      model: env.geminiModel,
+      model: getEffectiveGeminiModel(),
       latencyMs,
       checkedAt,
       sampleReply: null,
-      error: fallbackProbeNote ? `${runtimeState.lastError} | ${fallbackProbeNote}` : runtimeState.lastError,
+      error: runtimeState.lastError,
     };
   }
 }
@@ -251,8 +288,7 @@ ${candidates
   )
   .join('\n')}`;
 
-    const response = await ai.models.generateContent({
-      model: env.geminiModel,
+    const { response } = await generateContentWithModelFallback(ai, {
       contents: prompt,
       config: {
         responseMimeType: 'application/json',

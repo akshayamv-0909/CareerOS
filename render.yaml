@@ -15,6 +15,6 @@ services:
       - key: NODE_ENV
         value: production
       - key: GEMINI_MODEL
-        value: gemini-2.5-flash
+        value: gemini-3.5-flash-lite
       - key: SESSION_SECRET
         generateValue: true

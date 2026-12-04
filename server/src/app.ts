@@ -146,6 +146,7 @@ export function createApp() {
       ...base,
       firebaseConfigured: firebaseReady,
       geminiConfigured: base.geminiConfigured,
+      geminiModel: gDiag.model,
       geminiOperational: gDiag.operational,
       geminiError: gDiag.operational ? null : gDiag.lastError,
       mode: firebaseReady && base.geminiConfigured ? ('live' as const) : ('demo' as const),

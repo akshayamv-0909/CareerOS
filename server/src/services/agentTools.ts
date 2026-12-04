@@ -3,6 +3,7 @@ import { Type, type FunctionDeclaration } from '@google/genai';
 import { env } from '../config/env.js';
 import { buildRoadmapForCareer } from './careerEngine.js';
 import {
+  generateContentWithModelFallback,
   getGeminiClient,
   recordGeminiFailure,
   recordGeminiSuccess,
@@ -390,8 +391,7 @@ Rules:
       let finalReply = '';
 
       for (let step = 0; step < 4; step++) {
-        const response = await ai.models.generateContent({
-          model: env.geminiModel,
+        const { response } = await generateContentWithModelFallback(ai, {
           contents,
           config: {
             systemInstruction,

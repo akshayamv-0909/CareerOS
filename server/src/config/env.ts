@@ -72,7 +72,7 @@ export const env = {
   port: Number(process.env.PORT || 8080),
   nodeEnv: process.env.NODE_ENV || 'development',
   geminiApiKey: cleanGeminiApiKey(process.env.GEMINI_API_KEY),
-  geminiModel: cleanEnvValue(process.env.GEMINI_MODEL) || 'gemini-2.5-flash',
+  geminiModel: cleanEnvValue(process.env.GEMINI_MODEL) || 'gemini-3.5-flash-lite',
   firebaseProjectId: cleanEnvValue(process.env.FIREBASE_PROJECT_ID || saFallback.project_id),
   firebaseClientEmail: cleanEnvValue(process.env.FIREBASE_CLIENT_EMAIL || saFallback.client_email),
   firebasePrivateKey: parseFirebasePrivateKey(process.env.FIREBASE_PRIVATE_KEY || saFallback.private_key),

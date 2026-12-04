@@ -9,9 +9,10 @@ let activeGeminiModel: string | null = null;
 
 const GEMINI_FALLBACK_MODELS = [
   'gemini-3.5-flash-lite',
-  'gemini-3.5-flash',
-  'gemini-3.0-flash',
   'gemini-2.5-flash-lite',
+  'gemini-2.0-flash',
+  'gemini-3.5-flash',
+  'gemini-2.5-pro',
 ];
 
 export function getEffectiveGeminiModel(): string {
@@ -23,7 +24,7 @@ function isModelUnavailableError(err: unknown): boolean {
   const status = err && typeof err === 'object' && 'status' in err ? (err as { status?: unknown }).status : null;
   return (
     status === 404 ||
-    /404|not found|no longer available|deprecated|unsupported.*model/i.test(msg)
+    /404|not found|no longer available|deprecated|unsupported.*model|User location is not supported/i.test(msg)
   );
 }
 
@@ -90,6 +91,9 @@ export function sanitizeGeminiError(err: unknown): string {
   }
   if (/429|quota|rate|resource_exhausted/i.test(scrubbed)) {
     return `Gemini API quota or rate limit exceeded (429 RESOURCE_EXHAUSTED). (${scrubbed.slice(0, 180)})`;
+  }
+  if (/User location is not supported/i.test(scrubbed)) {
+    return `Google Gemini API rejected this server location (400 FAILED_PRECONDITION: User location is not supported for the API use). Redeploy on a supported US region (e.g., Render Oregon/Ohio) or attach a billed Google AI / Vertex key.`;
   }
   if (/404|not found|unsupported.*model/i.test(scrubbed)) {
     return `Gemini model "${env.geminiModel}" error: ${scrubbed.slice(0, 220)}`;

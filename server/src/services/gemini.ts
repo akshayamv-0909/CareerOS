@@ -26,22 +26,26 @@ const runtimeState: GeminiRuntimeState = {
 };
 
 export function sanitizeGeminiError(err: unknown): string {
+  const statusPart =
+    err && typeof err === 'object' && 'status' in err && (err as { status?: unknown }).status
+      ? `[HTTP ${(err as { status?: unknown }).status}] `
+      : '';
   const raw = err instanceof Error ? err.message : String(err || 'Unknown Gemini error');
   // Never leak any API key or token substrings
-  const scrubbed = raw.replace(/AIza[0-9A-Za-z_-]{10,}/g, '[REDACTED_KEY]');
+  const scrubbed = `${statusPart}${raw.replace(/AIza[0-9A-Za-z_-]{10,}/g, '[REDACTED_KEY]')}`.trim();
   if (/API_KEY_INVALID|API key not valid|invalid api key/i.test(scrubbed)) {
-    return 'GEMINI_API_KEY is rejected by Google AI (API_KEY_INVALID). Generate a valid key in Google AI Studio.';
+    return `GEMINI_API_KEY is rejected by Google AI (API_KEY_INVALID). (${scrubbed.slice(0, 180)})`;
   }
   if (/PERMISSION_DENIED|REFERER|referer|API_KEY_HTTP_REFERRER_BLOCKED|403/i.test(scrubbed)) {
-    return 'Gemini API key permission denied (403). Remove HTTP referrer restrictions for server-side usage and ensure Generative Language API is enabled.';
+    return `Gemini API key permission denied (403). Remove HTTP referrer restrictions for server-side usage. (${scrubbed.slice(0, 180)})`;
   }
   if (/429|quota|rate|resource_exhausted/i.test(scrubbed)) {
-    return 'Gemini API quota or rate limit exceeded (429 RESOURCE_EXHAUSTED).';
+    return `Gemini API quota or rate limit exceeded (429 RESOURCE_EXHAUSTED). (${scrubbed.slice(0, 180)})`;
   }
   if (/404|not found|unsupported.*model/i.test(scrubbed)) {
-    return `Configured GEMINI_MODEL ("${env.geminiModel}") was not found or is unsupported.`;
+    return `Gemini model "${env.geminiModel}" error: ${scrubbed.slice(0, 220)}`;
   }
-  return scrubbed.slice(0, 220);
+  return scrubbed.slice(0, 260);
 }
 
 export function recordGeminiSuccess(latencyMs?: number) {
@@ -90,6 +94,9 @@ export function getGeminiDiagnostics() {
   return {
     keyPresent,
     keyLooksValidFormat,
+    keyLength: key.length,
+    keyStartsWithAIza: key.startsWith('AIza'),
+    keyHasWhitespace: /\s/.test(key),
     model: env.geminiModel,
     operational: keyPresent && runtimeState.operational,
     lastCheckedAt: runtimeState.lastCheckedAt,
@@ -171,6 +178,19 @@ export async function runGeminiDiagnosticProbe(forceRefresh = false): Promise<{
   } catch (err) {
     const latencyMs = Date.now() - start;
     recordGeminiFailure(err);
+    // Also test REST models list check cleanly (without exposing key) if model/key failed
+    let fallbackProbeNote: string | null = null;
+    try {
+      const alt = await ai.models.generateContent({
+        model: 'gemini-2.0-flash',
+        contents: 'Reply OK',
+      });
+      if ((alt.text || '').trim()) {
+        fallbackProbeNote = 'Note: gemini-2.0-flash responded OK with this key while configured model failed.';
+      }
+    } catch {
+      // ignore secondary probe failure
+    }
     return {
       connected: false,
       operational: false,
@@ -178,7 +198,7 @@ export async function runGeminiDiagnosticProbe(forceRefresh = false): Promise<{
       latencyMs,
       checkedAt,
       sampleReply: null,
-      error: runtimeState.lastError,
+      error: fallbackProbeNote ? `${runtimeState.lastError} | ${fallbackProbeNote}` : runtimeState.lastError,
     };
   }
 }

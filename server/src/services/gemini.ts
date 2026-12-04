@@ -128,8 +128,11 @@ export function sanitizeGeminiError(err: unknown): string {
   if (/API_KEY_INVALID|API key not valid|invalid api key/i.test(scrubbed)) {
     return `GEMINI_API_KEY is rejected by Google AI (API_KEY_INVALID). (${scrubbed.slice(0, 180)})`;
   }
+  if (/has not been used in project|SERVICE_DISABLED|API has not been used|is disabled/i.test(scrubbed)) {
+    return `Google Cloud API is not enabled on this key's project (403). Enable it using the activation link below, or switch Render to US Oregon for standard Gemini API: ${scrubbed.slice(0, 360)}`;
+  }
   if (/PERMISSION_DENIED|REFERER|referer|API_KEY_HTTP_REFERRER_BLOCKED|403/i.test(scrubbed)) {
-    return `Gemini API key permission denied (403). Remove HTTP referrer restrictions for server-side usage. (${scrubbed.slice(0, 180)})`;
+    return `Gemini API key permission denied (403). Remove HTTP referrer restrictions for server-side usage. (${scrubbed.slice(0, 220)})`;
   }
   if (/\b429\b|\bquota\b|rate[- ]limit|resource_exhausted/i.test(scrubbed)) {
     return `Gemini API quota or rate limit exceeded (429 RESOURCE_EXHAUSTED). (${scrubbed.slice(0, 180)})`;

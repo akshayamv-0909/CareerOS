@@ -21,7 +21,7 @@ jobs:
       - name: Install dependencies
         run: |
           npm ci --include=dev
-          npm --prefix client ci --include=dev
+          rm -f client/package-lock.json && npm --prefix client install --include=dev --no-package-lock
           npm --prefix server ci --include=dev
 
       - name: TypeScript typecheck

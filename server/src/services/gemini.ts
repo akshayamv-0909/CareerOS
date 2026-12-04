@@ -4,11 +4,16 @@ import { env, isGeminiConfigured } from '../config/env.js';
 import type { AssessmentRecord, CareerRecommendation } from '../../../shared/types.js';
 
 let aiClient: GoogleGenAI | null = null;
+let vertexClient: GoogleGenAI | null = null;
 let cachedKey = '';
 let activeGeminiModel: string | null = null;
+let activeClientMode: 'developer_api' | 'vertex_express' | null = null;
 
 const GEMINI_FALLBACK_MODELS = [
   'gemini-3.5-flash-lite',
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.0-flash',
   'gemini-3.8-flash',
 ];
 
@@ -16,7 +21,7 @@ export function getEffectiveGeminiModel(): string {
   return activeGeminiModel || env.geminiModel;
 }
 
-function isModelUnavailableError(err: unknown): boolean {
+function isModelOrRegionFallbackError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err || '');
   const status = err && typeof err === 'object' && 'status' in err ? (err as { status?: unknown }).status : null;
   return (
@@ -25,32 +30,65 @@ function isModelUnavailableError(err: unknown): boolean {
   );
 }
 
+function getOrderedLiveClients(): Array<{ mode: 'developer_api' | 'vertex_express'; client: GoogleGenAI }> {
+  getGeminiClient();
+  if (testClientOverride !== undefined) {
+    return testClientOverride ? [{ mode: 'developer_api', client: testClientOverride }] : [];
+  }
+  if (!aiClient || !vertexClient) return [];
+
+  // AQ.* / non-AIza 53-char keys are Vertex AI Express Mode keys (aiplatform.googleapis.com).
+  // If an active client already succeeded, try it first; otherwise prefer Vertex Express for non-AIza keys.
+  const preferVertex =
+    activeClientMode === 'vertex_express' ||
+    (activeClientMode === null && !env.geminiApiKey.startsWith('AIza'));
+
+  return preferVertex
+    ? [
+        { mode: 'vertex_express', client: vertexClient },
+        { mode: 'developer_api', client: aiClient },
+      ]
+    : [
+        { mode: 'developer_api', client: aiClient },
+        { mode: 'vertex_express', client: vertexClient },
+      ];
+}
+
 export async function generateContentWithModelFallback(
-  ai: GoogleGenAI,
+  _ai: GoogleGenAI,
   request: { contents: any; config?: any }
 ) {
+  const isInjectedTestClient =
+    testClientOverride !== undefined || (_ai !== aiClient && _ai !== vertexClient);
+  const clients = isInjectedTestClient
+    ? [{ mode: 'developer_api' as const, client: _ai }]
+    : getOrderedLiveClients();
   const candidates = Array.from(new Set([getEffectiveGeminiModel(), ...GEMINI_FALLBACK_MODELS]));
   let primaryErr: unknown;
   const failures: string[] = [];
-  for (const model of candidates) {
-    try {
-      const response = await ai.models.generateContent({
-        model,
-        contents: request.contents,
-        ...(request.config ? { config: request.config } : {}),
-      });
-      activeGeminiModel = model;
-      return { response, model };
-    } catch (err) {
-      if (!primaryErr) primaryErr = err;
-      const msg = err instanceof Error ? err.message : String(err || '');
-      failures.push(`${model}: ${msg.slice(0, 120)}`);
-      // Preserve a region-wide FAILED_PRECONDITION if multiple models report it, but still try remaining models once
-      if (!isModelUnavailableError(err)) {
-        throw err;
-      }
-      if (activeGeminiModel === model) {
-        activeGeminiModel = null;
+
+  for (const { mode, client } of clients) {
+    for (const model of candidates) {
+      try {
+        const response = await client.models.generateContent({
+          model,
+          contents: request.contents,
+          ...(request.config ? { config: request.config } : {}),
+        });
+        activeGeminiModel = model;
+        activeClientMode = mode;
+        return { response, model };
+      } catch (err) {
+        if (!primaryErr) primaryErr = err;
+        const msg = err instanceof Error ? err.message : String(err || '');
+        failures.push(`${mode}/${model}: ${msg.slice(0, 110)}`);
+        if (!isModelOrRegionFallbackError(err)) {
+          // If vertex vs developer key endpoint returned an auth error (e.g. 401/400 on wrong endpoint), allow trying alternate endpoint
+          break;
+        }
+        if (activeGeminiModel === model) {
+          activeGeminiModel = null;
+        }
       }
     }
   }
@@ -121,6 +159,7 @@ export function recordGeminiFailure(err: unknown) {
 export function clearGeminiCaches() {
   explanationCache.clear();
   activeGeminiModel = null;
+  activeClientMode = null;
   runtimeState.operational = false;
   runtimeState.lastCheckedAt = null;
   runtimeState.lastLatencyMs = null;
@@ -135,14 +174,16 @@ export function getGeminiClient(): GoogleGenAI | null {
   if (testClientOverride !== undefined) return testClientOverride;
   if (!isGeminiConfigured()) {
     aiClient = null;
+    vertexClient = null;
     cachedKey = '';
     return null;
   }
-  if (!aiClient || cachedKey !== env.geminiApiKey) {
+  if (!aiClient || !vertexClient || cachedKey !== env.geminiApiKey) {
     aiClient = new GoogleGenAI({ apiKey: env.geminiApiKey });
+    vertexClient = new GoogleGenAI({ vertexai: true, apiKey: env.geminiApiKey });
     cachedKey = env.geminiApiKey;
   }
-  return aiClient;
+  return !env.geminiApiKey.startsWith('AIza') ? vertexClient : aiClient;
 }
 
 export function getGeminiDiagnostics() {
@@ -157,6 +198,7 @@ export function getGeminiDiagnostics() {
     keyHasWhitespace: /\s/.test(key),
     model: getEffectiveGeminiModel(),
     configuredModel: env.geminiModel,
+    endpointMode: activeClientMode || (key && !key.startsWith('AIza') ? 'vertex_express' : 'developer_api'),
     operational: keyPresent && runtimeState.operational,
     lastCheckedAt: runtimeState.lastCheckedAt,
     lastLatencyMs: runtimeState.lastLatencyMs,

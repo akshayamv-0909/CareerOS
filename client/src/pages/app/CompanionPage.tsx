@@ -103,6 +103,17 @@ export function CompanionPage() {
                     : 'bg-[#F5F6F4] text-[#172C43] border-[#E1E5E2] mr-8'
                 }`}
               >
+                {msg.role === 'assistant' && (
+                  <div className="mb-2">
+                    <Badge tone={msg.mode === 'gemini' ? 'sage' : 'amber'}>
+                      {msg.mode === 'gemini'
+                        ? 'Gemini AI'
+                        : status?.geminiConfigured
+                        ? 'Fallback Tool Router (Gemini Unavailable)'
+                        : 'Demo Tool Router'}
+                    </Badge>
+                  </div>
+                )}
                 <FormattedMessage text={msg.content} />
 
                 {msg.tools_used && msg.tools_used.length > 0 && (

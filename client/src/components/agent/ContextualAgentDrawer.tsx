@@ -104,8 +104,12 @@ export function ContextualAgentDrawer() {
             </div>
             <div>
               <h2 className="text-sm font-semibold text-[#172C43]">AI Career Companion</h2>
-              <p className="text-[11px] text-[#4A6075]">
-                {status?.geminiConfigured ? 'Gemini Function Calling' : 'Demo Tool Router (Offline AI)'}
+              <p className="text-[11px] text-[#3E5266]">
+                {status?.geminiConfigured
+                  ? messages.some((m) => m.role === 'assistant' && m.mode === 'demo_tool_router')
+                    ? 'Gemini API (Fallback Active for Recent Reply)'
+                    : 'Gemini Function Calling'
+                  : 'Demo Tool Router (Offline AI)'}
               </p>
             </div>
           </div>
@@ -174,6 +178,17 @@ export function ContextualAgentDrawer() {
                   : 'bg-[#F5F6F4] text-[#172C43] border-[#E1E5E2] mr-4'
               }`}
             >
+              {msg.role === 'assistant' && (
+                <div className="mb-1.5">
+                  <Badge tone={msg.mode === 'gemini' ? 'sage' : 'amber'}>
+                    {msg.mode === 'gemini'
+                      ? 'Gemini AI'
+                      : status?.geminiConfigured
+                      ? 'Fallback Tool Router'
+                      : 'Demo Tool Router'}
+                  </Badge>
+                </div>
+              )}
               <FormattedMessage text={msg.content} />
 
               {msg.tools_used && msg.tools_used.length > 0 && (

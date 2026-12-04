@@ -128,6 +128,9 @@ export function sanitizeGeminiError(err: unknown): string {
   if (/API_KEY_INVALID|API key not valid|invalid api key/i.test(scrubbed)) {
     return `GEMINI_API_KEY is rejected by Google AI (API_KEY_INVALID). (${scrubbed.slice(0, 180)})`;
   }
+  if (/requires billing to be enabled|billing/i.test(scrubbed)) {
+    return `Vertex AI requires Google Cloud billing on project 744843793045, OR deploy CareerOS on Render Oregon (US) to use the free Gemini API without billing: ${scrubbed.slice(0, 320)}`;
+  }
   if (/has not been used in project|SERVICE_DISABLED|API has not been used|is disabled/i.test(scrubbed)) {
     return `Google Cloud API is not enabled on this key's project (403). Enable it using the activation link below, or switch Render to US Oregon for standard Gemini API: ${scrubbed.slice(0, 360)}`;
   }

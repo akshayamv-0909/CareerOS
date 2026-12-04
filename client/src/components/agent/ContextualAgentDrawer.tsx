@@ -105,10 +105,10 @@ export function ContextualAgentDrawer() {
             <div>
               <h2 className="text-sm font-semibold text-[#172C43]">AI Career Companion</h2>
               <p className="text-[11px] text-[#3E5266]">
-                {status?.geminiConfigured
-                  ? messages.some((m) => m.role === 'assistant' && m.mode === 'demo_tool_router')
-                    ? 'Gemini API (Fallback Active for Recent Reply)'
-                    : 'Gemini Function Calling'
+                {status?.geminiOperational
+                  ? `Gemini Verified (${status.geminiModel})`
+                  : status?.geminiConfigured
+                  ? `Fallback Active (${status.geminiError || 'Check Gemini Key/Quota'})`
                   : 'Demo Tool Router (Offline AI)'}
               </p>
             </div>

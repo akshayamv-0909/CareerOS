@@ -10,7 +10,7 @@ Run from the repository root (`/`):
 
 | Command | Scope | What It Executes |
 | :--- | :--- | :--- |
-| `npm test` | Full Suite | All backend and frontend unit, integration, E2E, and accessibility tests (`33` tests across `8` files) |
+| `npm test` | Full Suite | All backend and frontend unit, integration, E2E, and accessibility tests (`38` tests across `8` files) |
 | `npm run test:unit` | Unit Tests | Career scoring, roadmap builder, resume word-boundary matching, auth helpers, UI primitives, and Firebase error translation (`server/src/__tests__/unit.test.ts`, `client/src/__tests__/components.test.tsx`, `client/src/__tests__/auth.test.tsx`) |
 | `npm run test:integration` | Integration Tests | Express API routes, Demo Mode isolation, Firebase token/Admin diagnostics, Firestore adapter CRUD & UID isolation, Gemini fallbacks, and frontend workspace flows (`server/src/__tests__/api.test.ts`, `server/src/__tests__/auth-firestore.test.ts`, `client/src/__tests__/workspace.test.tsx`) |
 | `npm run test:e2e` | End-to-End Tests | Multi-step onboarding -> all 8 CareerOS modules -> upload & input validation -> cross-student boundary -> AI Companion (`429` rate-limit resilience & non-fabrication) -> re-login persistence (`server/src/__tests__/e2e.test.ts`) |
@@ -28,11 +28,13 @@ Run from the repository root (`/`):
   * Milestone roadmap generation (`buildRoadmapForCareer`).
   * Word-boundary regex resume skill extraction (`extractSkillsFromText` — prevents `"projects"` matching `"ts"` -> `TypeScript`, extracts `Docker & Containers`, detects `F1`/`AUC` metrics, avoids ATS pass guarantees).
   * Password hashing/verification (`scrypt`), HMAC local JWT verification/tamper rejection, and CSV/JSON dataset parsing + expired opportunity auto-closing.
-* **`auth-firestore.test.ts` (4 tests):**
+* **`auth-firestore.test.ts` (9 tests):**
   * Clear `401` diagnostic when a Firebase JWT arrives without server Firebase Admin keys.
   * Mocked Firebase ID token verification & expiry rejection.
-  * In-memory Firestore adapter read/write verification (`getUserBundle`, `updateProfile`, `saveAssessment`, `saveRoadmap`, `updateRoadmap` milestone check/uncheck without `undefined` properties, plus per-UID isolation).
-  * Gemini unconfigured fallback (`personalizeCareerExplanations`) and confirmable AI agent actions (`/api/agent/chat` + `/api/agent/confirm`).
+  * In-memory Firestore adapter read/write verification (`getUserBundle`, `updateProfile`, `saveAssessment`, `saveRoadmap`, `updateRoadmap` milestone check/uncheck without `undefined` properties, plus per-UID isolation and `bundleCache` read optimization + write invalidation).
+  * `parseFirebasePrivateKey` edge cases (escaped/double-escaped/multiline/trailing-comma keys), live `/api/status` & `/api/health/firestore` write+read diagnostic probe, and strict refusal to fall back silently when Firestore fails.
+  * Live Firebase mode admin-only RBAC (`403` for non-admin student vs `200`/`201` for `ADMIN_EMAILS`, rejecting `.exe` upload `400`).
+  * Malformed/empty/503 Gemini API fallbacks, identical-input explanation caching, and confirmable AI agent actions (`/api/agent/chat` + `/api/agent/confirm`).
 * **`api.test.ts` (4 tests):**
   * `/api/health`, `/api/status`, `/api/public/careers`, security headers, `401` on unauthenticated/spoofed requests, Demo Mode populated/fresh reset, and 8-module API workflow + admin CSV ingestion.
 * **`e2e.test.ts` (2 tests):**

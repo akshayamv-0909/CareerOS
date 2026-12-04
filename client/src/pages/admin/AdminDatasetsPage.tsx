@@ -155,12 +155,14 @@ export function AdminDatasetsPage() {
       <Panel className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-base font-semibold text-[#172C43]">Stored Catalog Records</h2>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Catalog datasets">
             {(['careers', 'courses', 'opportunities', 'projects', 'jobs'] as DatasetCategory[]).map(
               (cat) => (
                 <Button
                   key={cat}
                   size="sm"
+                  role="tab"
+                  aria-selected={activeCategory === cat}
                   variant={activeCategory === cat ? 'primary' : 'outline'}
                   onClick={() => setActiveCategory(cat)}
                 >

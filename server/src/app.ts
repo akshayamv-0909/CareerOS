@@ -4,6 +4,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { buildContentSecurityPolicy } from './config/csp.js';
 import { env, getServiceStatus, isFirebaseConfigured } from './config/env.js';
 import { adminRouter } from './routes/adminRoutes.js';
 import { agentRouter } from './routes/agentRoutes.js';
@@ -23,6 +24,10 @@ import {
   getFirebaseRuntimeStatus,
   store,
 } from './services/store.js';
+import {
+  getGeminiDiagnostics,
+  runGeminiDiagnosticProbe,
+} from './services/gemini.js';
 
 function createRateLimiter(maxRequests: number, windowMs: number) {
   const hits = new Map<string, { count: number; resetAt: number }>();
@@ -69,10 +74,24 @@ export function createApp() {
   );
   app.use(express.json({ limit: '5mb' }));
 
-  // Baseline security headers (preserving Firebase popup compatibility)
-  app.use((_req, res, next) => {
+  // Baseline security headers & strict Content Security Policy
+  app.use((req, res, next) => {
+    const isProxyRoute = req.path.startsWith('/__/auth/') || req.path.startsWith('/__/firebase/');
+    const projectId = env.firebaseProjectId || process.env.VITE_FIREBASE_PROJECT_ID || '';
+    const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+    const cspValue = buildContentSecurityPolicy({
+      firebaseProjectId: projectId,
+      isFirebaseAuthProxyRoute: isProxyRoute,
+      includeUpgradeInsecureRequests: env.nodeEnv === 'production' || isHttps,
+    });
+    const cspHeaderName =
+      process.env.CSP_REPORT_ONLY === 'true'
+        ? 'Content-Security-Policy-Report-Only'
+        : 'Content-Security-Policy';
+
+    res.setHeader(cspHeaderName, cspValue);
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('X-Frame-Options', isProxyRoute ? 'SAMEORIGIN' : 'DENY');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
     res.setHeader('X-DNS-Prefetch-Control', 'off');
@@ -80,13 +99,55 @@ export function createApp() {
     next();
   });
 
+  // Same-origin Firebase Auth helper proxy (/__/auth/* and /__/firebase/*)
+  // Enables first-party authDomain hosting without third-party cookie/storage partitioning issues
+  app.use(/^\/__\/(auth|firebase)\//, async (req, res, next) => {
+    const projectId = env.firebaseProjectId.trim();
+    if (!/^[a-z0-9-]+$/i.test(projectId)) {
+      return next();
+    }
+    try {
+      const targetUrl = `https://${projectId}.firebaseapp.com${req.originalUrl}`;
+      const forwardHeaders: Record<string, string> = {};
+      if (typeof req.headers['content-type'] === 'string') {
+        forwardHeaders['content-type'] = req.headers['content-type'];
+      }
+      if (typeof req.headers['user-agent'] === 'string') {
+        forwardHeaders['user-agent'] = req.headers['user-agent'];
+      }
+      const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
+      const upstream = await fetch(targetUrl, {
+        method: req.method,
+        headers: forwardHeaders,
+        body: hasBody && req.body ? JSON.stringify(req.body) : undefined,
+        redirect: 'manual',
+      });
+      res.status(upstream.status);
+      upstream.headers.forEach((value, key) => {
+        const lower = key.toLowerCase();
+        if (lower === 'content-encoding' || lower === 'content-length' || lower === 'transfer-encoding' || lower === 'connection') {
+          return;
+        }
+        res.setHeader(key, value);
+      });
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      return res.send(buf);
+    } catch {
+      return res.status(502).send('Unable to reach Firebase Auth helper endpoint.');
+    }
+  });
+
   function buildLiveServiceStatus() {
     const base = getServiceStatus();
     const rt = getFirebaseRuntimeStatus();
+    const gDiag = getGeminiDiagnostics();
     const firebaseReady = isFirebaseConfigured() && rt.initialized;
     return {
       ...base,
       firebaseConfigured: firebaseReady,
+      geminiConfigured: base.geminiConfigured,
+      geminiOperational: gDiag.operational,
+      geminiError: gDiag.operational ? null : gDiag.lastError,
       mode: firebaseReady && base.geminiConfigured ? ('live' as const) : ('demo' as const),
       firebaseProjectId: rt.projectId,
       firestoreConnected: rt.firestoreConnected,
@@ -96,15 +157,21 @@ export function createApp() {
   // Health & Service Status
   app.get('/api/health', async (req, res) => {
     let firestoreDiagnostic = null;
-    if (req.query.verify === 'firestore') {
+    let geminiDiagnostic = null;
+    if (req.query.verify === 'firestore' || req.query.verify === 'all') {
       firestoreDiagnostic = await store.runFirestoreDiagnosticWriteRead();
+    }
+    if (req.query.verify === 'gemini' || req.query.verify === 'all') {
+      geminiDiagnostic = await runGeminiDiagnosticProbe(true);
     }
     res.json({
       ok: true,
       timestamp: new Date().toISOString(),
       status: buildLiveServiceStatus(),
       firebaseDiagnostics: getFirebaseDiagnostics(),
+      geminiDiagnostics: getGeminiDiagnostics(),
       ...(firestoreDiagnostic ? { firestoreDiagnostic } : {}),
+      ...(geminiDiagnostic ? { geminiDiagnostic } : {}),
     });
   });
 
@@ -113,6 +180,14 @@ export function createApp() {
     res.status(diagnostic.connected ? 200 : 503).json({
       ...diagnostic,
       firebaseDiagnostics: getFirebaseDiagnostics(),
+    });
+  });
+
+  app.get('/api/health/gemini', async (_req, res) => {
+    const diagnostic = await runGeminiDiagnosticProbe(true);
+    res.status(diagnostic.operational ? 200 : 503).json({
+      ...diagnostic,
+      geminiDiagnostics: getGeminiDiagnostics(),
     });
   });
 

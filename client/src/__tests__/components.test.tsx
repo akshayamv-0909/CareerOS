@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import axe from 'axe-core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Button, Input, ProgressBar } from '../components/ui/Primitives';
-import { ErrorBanner } from '../components/ui/States';
+import { ErrorBanner, RecordProvenanceBadge, ServiceStatusNotice } from '../components/ui/States';
 import { LandingPage } from '../pages/public/LandingPage';
 import { ExploreCareersPage } from '../pages/public/ExploreCareersPage';
 import { PublicLayout } from '../layouts/PublicLayout';
@@ -152,5 +152,60 @@ describe('Design System & Accessibility tests', () => {
     expect(screen.getByText('Data & Business Analyst')).toBeInTheDocument();
 
     await expectNoSeriousAxeViolations(container);
+  });
+
+  it('distinguishes Gemini fallback vs operational status and Verified vs Unverified vs Sample badges', () => {
+    render(
+      <div>
+        <ServiceStatusNotice
+          status={{
+            firebaseConfigured: true,
+            geminiConfigured: true,
+            geminiOperational: false,
+            geminiError: 'API_KEY_INVALID',
+            mode: 'live',
+            geminiModel: 'gemini-2.5-flash',
+          }}
+        />
+        <RecordProvenanceBadge
+          record={{
+            source: 'Google Careers Official Student Portal',
+            source_url: 'https://www.google.com/about/careers/applications/students/',
+            verification_status: 'verified',
+            verified_at: '2026-12-04',
+            record_type: 'verified_live',
+            created_at: '2026-12-01T00:00:00Z',
+            last_updated: '2026-12-04T00:00:00Z',
+          }}
+        />
+        <RecordProvenanceBadge
+          record={{
+            source: 'Community Draft',
+            source_url: 'https://example.org',
+            verification_status: 'unverified',
+            record_type: 'verified_live',
+            created_at: '2026-12-01T00:00:00Z',
+            last_updated: '2026-12-04T00:00:00Z',
+          }}
+        />
+        <RecordProvenanceBadge
+          record={{
+            source: 'CareerOS Sample Dataset',
+            source_url: 'https://www.cloudskillsboost.google/',
+            verification_status: 'sample',
+            record_type: 'sample_demo',
+            created_at: '2026-12-01T00:00:00Z',
+            last_updated: '2026-12-01T00:00:00Z',
+          }}
+        />
+      </div>
+    );
+
+    expect(screen.getByText('Gemini Fallback')).toBeInTheDocument();
+    expect(screen.getByText(/API_KEY_INVALID/i)).toBeInTheDocument();
+    expect(screen.getByText('Verified Record')).toBeInTheDocument();
+    expect(screen.getByText('Verified 2026-12-04')).toBeInTheDocument();
+    expect(screen.getByText('Unverified Listing')).toBeInTheDocument();
+    expect(screen.getByText('Sample Demo Record')).toBeInTheDocument();
   });
 });

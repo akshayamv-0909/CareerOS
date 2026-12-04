@@ -1,16 +1,43 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
+import { buildContentSecurityPolicy } from '../config/csp.js';
 
 const app = createApp();
 
 describe('CareerOS API integration tests', () => {
-  it('exposes health, status, security headers, and public career catalog without auth', async () => {
-    const health = await request(app).get('/api/health');
+  it('exposes health, status, strict CSP & security headers, and public career catalog without auth', async () => {
+    const health = await request(app)
+      .get('/api/health')
+      .set('X-Forwarded-Proto', 'https');
     expect(health.status).toBe(200);
     expect(health.body.ok).toBe(true);
     expect(health.headers['x-content-type-options']).toBe('nosniff');
     expect(health.headers['x-frame-options']).toBe('DENY');
+
+    const csp = String(health.headers['content-security-policy'] || '');
+    expect(csp).toContain("default-src 'self'");
+    expect(csp).toContain("script-src 'self' https://apis.google.com https://www.gstatic.com");
+    expect(csp).toContain("style-src 'self' https://fonts.googleapis.com");
+    expect(csp).toContain("img-src 'self' data: https://lh3.googleusercontent.com");
+    expect(csp).toContain("font-src 'self' https://fonts.gstatic.com");
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).toContain("object-src 'none'");
+    expect(csp).toContain("base-uri 'self'");
+    expect(csp).toContain("form-action 'self'");
+    expect(csp).toContain('upgrade-insecure-requests');
+    expect(csp).not.toContain("'unsafe-inline'");
+    expect(csp).not.toContain("'unsafe-eval'");
+
+    const prodCsp = buildContentSecurityPolicy({
+      firebaseProjectId: 'careeros-17ce1',
+      includeUpgradeInsecureRequests: true,
+    });
+    expect(prodCsp).toContain('https://careeros-17ce1.firebaseapp.com');
+    expect(prodCsp).toContain('https://careeros-17ce1.web.app');
+    expect(prodCsp).toContain('https://identitytoolkit.googleapis.com');
+    expect(prodCsp).toContain('https://securetoken.googleapis.com');
+    expect(prodCsp).toContain('https://accounts.google.com');
 
     const status = await request(app).get('/api/status');
     expect(status.status).toBe(200);

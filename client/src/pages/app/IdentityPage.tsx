@@ -23,11 +23,22 @@ import {
 import { ErrorBanner, LoadingSkeleton } from '../../components/ui/States';
 import type { CareerRecord, ResumeAnalysisRecord, StudentProfile } from '@shared/types';
 
+interface IdentityGuidance {
+  targetCareer: CareerRecord | null;
+  completedProjects: { project_id: string; title: string; github_repo_url: string; live_url: string; technologies: string[] }[];
+  completedCourses: { course_id: string; course_name: string; provider: string }[];
+  checklistItems: { id: string; title: string; detail: string; completed: boolean }[];
+  mockInterviewQuestions: { id: string; category: string; question: string; guidance: string }[];
+  introTemplate: string;
+  readinessPct: number;
+}
+
 export function IdentityPage() {
   const [tab, setTab] = useState<'resume' | 'linkedin' | 'github'>('resume');
   const [profile, setProfile] = useState<StudentProfile | null>(null);
   const [resumes, setResumes] = useState<ResumeAnalysisRecord[]>([]);
   const [careers, setCareers] = useState<CareerRecord[]>([]);
+  const [guidance, setGuidance] = useState<IdentityGuidance | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -64,10 +75,12 @@ export function IdentityPage() {
         profile: StudentProfile;
         resumes: ResumeAnalysisRecord[];
         careers: CareerRecord[];
+        identityGuidance?: IdentityGuidance;
       }>('/api/identity');
       setProfile(res.profile);
       setResumes(res.resumes);
       setCareers(res.careers);
+      setGuidance(res.identityGuidance || null);
       setTargetCareerId(res.profile.target_career_id || res.careers[0]?.career_id || '');
       setGithubUrl(res.profile.github_url || '');
     } catch (err) {
@@ -147,6 +160,25 @@ export function IdentityPage() {
     }
   };
 
+  const handleToggleChecklist = async (itemId: string) => {
+    const res = await apiFetch<{ identity_checklist: string[] }>('/api/identity/checklist', {
+      method: 'POST',
+      body: JSON.stringify({ item_id: itemId }),
+    });
+    setGuidance((prev) =>
+      prev
+        ? {
+            ...prev,
+            checklistItems: prev.checklistItems.map((it) =>
+              it.id === itemId
+                ? { ...it, completed: res.identity_checklist.includes(itemId) }
+                : it
+            ),
+          }
+        : null
+    );
+  };
+
   if (loading) return <LoadingSkeleton rows={4} />;
 
   const latest = resumes[0] || null;
@@ -158,29 +190,35 @@ export function IdentityPage() {
         title="Resume Analyser, LinkedIn & GitHub Portfolio"
         description="Build clear, credible engineering presentation across your resume, LinkedIn profile, and GitHub repositories."
         actions={
-          <div className="flex gap-1.5">
+          <div className="flex gap-1.5" role="tablist" aria-label="Professional identity sections">
             <Button
               size="sm"
+              role="tab"
+              aria-selected={tab === 'resume'}
               variant={tab === 'resume' ? 'primary' : 'outline'}
               onClick={() => setTab('resume')}
             >
-              <FileText className="w-3.5 h-3.5" />
+              <FileText className="w-3.5 h-3.5" aria-hidden="true" />
               Resume Analyser
             </Button>
             <Button
               size="sm"
+              role="tab"
+              aria-selected={tab === 'linkedin'}
               variant={tab === 'linkedin' ? 'primary' : 'outline'}
               onClick={() => setTab('linkedin')}
             >
-              <Linkedin className="w-3.5 h-3.5" />
+              <Linkedin className="w-3.5 h-3.5" aria-hidden="true" />
               LinkedIn
             </Button>
             <Button
               size="sm"
+              role="tab"
+              aria-selected={tab === 'github'}
               variant={tab === 'github' ? 'primary' : 'outline'}
               onClick={() => setTab('github')}
             >
-              <FolderGit2 className="w-3.5 h-3.5" />
+              <FolderGit2 className="w-3.5 h-3.5" aria-hidden="true" />
               GitHub
             </Button>
           </div>
@@ -188,6 +226,62 @@ export function IdentityPage() {
       />
 
       {error && <ErrorBanner message={error} />}
+
+      {guidance && (
+        <div className="grid lg:grid-cols-12 gap-5">
+          <Panel className="lg:col-span-6 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-[#172C43]">
+                Career Presentation Checklist ({guidance.targetCareer?.role_name || 'Target Role'})
+              </h2>
+              <Badge tone="sage">Readiness {guidance.readinessPct}%</Badge>
+            </div>
+            <p className="text-[11px] text-[#4A6075]">
+              Connected to your {guidance.completedCourses.length} completed course(s) and{' '}
+              {guidance.completedProjects.length} completed project(s). CareerOS guides your updates—external LinkedIn/GitHub profiles are never altered automatically.
+            </p>
+            <div className="space-y-2 text-xs">
+              {guidance.checklistItems.map((item) => (
+                <label
+                  key={item.id}
+                  className="flex items-start gap-2.5 p-2.5 bg-[#F5F6F4] border border-[#E1E5E2] rounded cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={item.completed}
+                    onChange={() => handleToggleChecklist(item.id)}
+                    className="mt-0.5 rounded border-[#CBD2CE]"
+                  />
+                  <div>
+                    <span className={item.completed ? 'line-through text-[#4A6075] font-medium' : 'font-medium text-[#172C43]'}>
+                      {item.title}
+                    </span>
+                    <p className="text-[11px] text-[#4A6075] mt-0.5">{item.detail}</p>
+                  </div>
+                </label>
+              ))}
+            </div>
+          </Panel>
+
+          <Panel className="lg:col-span-6 space-y-3">
+            <h2 className="text-sm font-semibold text-[#172C43]">
+              Professional Introduction & Mock Interview Prep
+            </h2>
+            <div className="p-2.5 bg-[#F5F6F4] border border-[#E1E5E2] rounded text-xs text-[#263F58]">
+              <p className="font-semibold text-[#172C43] mb-1">Tailored 60-Second Intro Draft:</p>
+              <p>{guidance.introTemplate}</p>
+            </div>
+            <div className="space-y-2 text-xs">
+              {guidance.mockInterviewQuestions.map((q) => (
+                <div key={q.id} className="p-2.5 bg-white border border-[#E1E5E2] rounded space-y-1">
+                  <p className="font-semibold text-[#172C43]">[{q.category}] {q.question}</p>
+                  <p className="text-[11px] text-[#4A6075]">{q.guidance}</p>
+                </div>
+              ))}
+            </div>
+          </Panel>
+        </div>
+      )}
 
       {tab === 'resume' && (
         <div className="space-y-6">

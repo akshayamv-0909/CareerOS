@@ -89,6 +89,14 @@ authRouter.post('/login', async (req, res) => {
   }
 });
 
-authRouter.get('/session', requireAuth, async (req: AuthenticatedRequest, res) => {
-  res.json({ user: req.authUser });
+authRouter.get('/session', requireAuth, async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const authUser = req.authUser!;
+    if (!authUser.isDemo) {
+      await store.ensureStudentProfile(authUser.uid, authUser.email, authUser.display_name);
+    }
+    res.json({ user: authUser });
+  } catch (err) {
+    next(err);
+  }
 });

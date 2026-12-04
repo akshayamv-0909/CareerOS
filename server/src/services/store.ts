@@ -139,6 +139,8 @@ export function setFirestoreTestAdapters(
   firestoreConnected = Boolean(db);
   firebaseInitError = null;
   firestoreLastError = null;
+  bundleCache.clear();
+  catalogCache = null;
 }
 
 // In production, Firebase-configured mode, or Vitest tests, keep local/demo state
@@ -159,7 +161,7 @@ const memoryDemoState: {
   conversations: {},
 };
 
-function isDemoUid(uid: string): boolean {
+export function isDemoUid(uid: string): boolean {
   return uid === DEMO_STUDENT_UID || uid === DEMO_FRESH_UID;
 }
 
@@ -179,6 +181,13 @@ const CATALOG_CACHE_TTL_MS = 30_000;
 
 export function invalidateCatalogCache() {
   catalogCache = null;
+}
+
+const BUNDLE_CACHE_TTL_MS = 15_000;
+const bundleCache = new Map<string, { data: DemoUserBundle; expiresAt: number }>();
+
+export function invalidateUserBundleCache(uid: string) {
+  bundleCache.delete(uid);
 }
 
 function createInitialStore(): RuntimeStoreData {
@@ -278,6 +287,14 @@ export function evaluateOpportunityStatus(opp: OpportunityRecord): OpportunityRe
   };
 }
 
+const REPLACED_SAMPLE_OPPORTUNITY_IDS = ['sample-campus-ideathon'];
+const REPLACED_SAMPLE_JOB_IDS = [
+  'sample-job-ml-intern',
+  'sample-job-fullstack-intern',
+  'sample-job-data-analyst',
+  'sample-job-cloud-intern',
+];
+
 export const store = {
   async verifyFirestoreConnection(): Promise<boolean> {
     if (!firestoreDb) return false;
@@ -355,16 +372,21 @@ export const store = {
     if (!firestoreDb) return;
     const careersSnap = await firestoreDb.collection('careers').limit(1).get();
     firestoreConnected = true;
-    if (!careersSnap.empty) return;
 
-    const collections: Array<{ name: string; idField: string; rows: any[] }> = [
-      { name: 'careers', idField: 'career_id', rows: SEED_CAREERS },
-      { name: 'skills', idField: 'skill_id', rows: SEED_SKILLS },
-      { name: 'courses', idField: 'course_id', rows: SEED_COURSES },
-      { name: 'projects', idField: 'project_id', rows: SEED_PROJECTS },
-      { name: 'opportunities', idField: 'opportunity_id', rows: SEED_OPPORTUNITIES },
-      { name: 'jobs', idField: 'job_id', rows: SEED_JOBS },
-    ];
+    const collections: Array<{ name: string; idField: string; rows: any[] }> = careersSnap.empty
+      ? [
+          { name: 'careers', idField: 'career_id', rows: SEED_CAREERS },
+          { name: 'skills', idField: 'skill_id', rows: SEED_SKILLS },
+          { name: 'courses', idField: 'course_id', rows: SEED_COURSES },
+          { name: 'projects', idField: 'project_id', rows: SEED_PROJECTS },
+          { name: 'opportunities', idField: 'opportunity_id', rows: SEED_OPPORTUNITIES },
+          { name: 'jobs', idField: 'job_id', rows: SEED_JOBS },
+        ]
+      : [
+          { name: 'opportunities', idField: 'opportunity_id', rows: SEED_OPPORTUNITIES },
+          { name: 'jobs', idField: 'job_id', rows: SEED_JOBS },
+        ];
+
     for (const col of collections) {
       const batch = firestoreDb.batch();
       for (const row of col.rows) {
@@ -372,7 +394,23 @@ export const store = {
       }
       await batch.commit();
     }
-    console.log('Seeded initial CareerOS catalog into Firestore.');
+
+    // Remove legacy fake sample IDs that were replaced by verified official portals
+    const cleanupBatch = firestoreDb.batch();
+    for (const oldOppId of REPLACED_SAMPLE_OPPORTUNITY_IDS) {
+      cleanupBatch.delete(firestoreDb.collection('opportunities').doc(oldOppId));
+    }
+    for (const oldJobId of REPLACED_SAMPLE_JOB_IDS) {
+      cleanupBatch.delete(firestoreDb.collection('jobs').doc(oldJobId));
+    }
+    await cleanupBatch.commit();
+
+    invalidateCatalogCache();
+    console.log(
+      careersSnap.empty
+        ? 'Seeded initial CareerOS catalog into Firestore.'
+        : 'Synchronized verified opportunities and jobs catalog into Firestore.'
+    );
   },
 
   async getCatalog() {
@@ -456,27 +494,116 @@ export const store = {
     return local.users[uid] || null;
   },
 
+  async ensureStudentProfile(uid: string, email = '', displayName = 'Student'): Promise<StudentProfile> {
+    const cleanEmail = email.trim();
+    const cleanName = displayName.trim() || 'Student';
+    const now = new Date().toISOString();
+
+    if (shouldUseFirestore(uid) && firestoreDb) {
+      const userRef = firestoreDb.collection('users').doc(uid);
+      const profileRef = firestoreDb.collection('student_profiles').doc(uid);
+      const lpRef = firestoreDb.collection('learning_progress').doc(uid);
+
+      const [userSnap, profileSnap, lpSnap] = await Promise.all([
+        userRef.get(),
+        profileRef.get(),
+        lpRef.get(),
+      ]);
+
+      if (!userSnap.exists) {
+        await userRef.set(
+          {
+            uid,
+            email: cleanEmail,
+            display_name: cleanName,
+            role: env.adminEmails.includes(cleanEmail.toLowerCase()) ? 'admin' : 'student',
+            created_at: now,
+            last_login_at: now,
+          },
+          { merge: true }
+        );
+      } else {
+        const existingUser = (userSnap.data() || {}) as Record<string, unknown>;
+        const userPatch: Record<string, unknown> = { last_login_at: now };
+        if (!existingUser.email && cleanEmail) userPatch.email = cleanEmail;
+        if ((!existingUser.display_name || existingUser.display_name === 'Student') && cleanName !== 'Student') {
+          userPatch.display_name = cleanName;
+        }
+        await userRef.set(userPatch, { merge: true });
+      }
+
+      if (!profileSnap.exists) {
+        const fresh = createFreshDemoBundle(uid, cleanEmail, cleanName);
+        await Promise.all([
+          profileRef.set(fresh.profile),
+          lpSnap.exists ? Promise.resolve() : lpRef.set(fresh.learningProgress),
+        ]);
+        invalidateUserBundleCache(uid);
+        return fresh.profile;
+      }
+
+      const existingProfile = profileSnap.data() as StudentProfile;
+      const profilePatch: Partial<StudentProfile> = {};
+      if (!existingProfile.email && cleanEmail) profilePatch.email = cleanEmail;
+      if ((!existingProfile.display_name || existingProfile.display_name === 'Student') && cleanName !== 'Student') {
+        profilePatch.display_name = cleanName;
+      }
+      if (!lpSnap.exists) {
+        await lpRef.set(createFreshDemoBundle(uid, cleanEmail, cleanName).learningProgress);
+      }
+      if (Object.keys(profilePatch).length > 0) {
+        profilePatch.updated_at = now;
+        await profileRef.set(profilePatch, { merge: true });
+        invalidateUserBundleCache(uid);
+        return { ...existingProfile, ...profilePatch };
+      }
+      return existingProfile;
+    }
+
+    const local = loadLocalStore();
+    if (!local.bundles[uid]) {
+      local.bundles[uid] =
+        uid === DEMO_STUDENT_UID
+          ? createPopulatedDemoBundle()
+          : createFreshDemoBundle(uid, cleanEmail, cleanName);
+      saveLocalStore(local);
+      return local.bundles[uid].profile;
+    }
+
+    const existing = local.bundles[uid].profile;
+    let changed = false;
+    if (!existing.email && cleanEmail) {
+      existing.email = cleanEmail;
+      changed = true;
+    }
+    if ((!existing.display_name || existing.display_name === 'Student') && cleanName !== 'Student') {
+      existing.display_name = cleanName;
+      changed = true;
+    }
+    if (changed) {
+      existing.updated_at = now;
+      saveLocalStore(local);
+    }
+    return existing;
+  },
+
   async getUserBundle(uid: string, email = '', displayName = 'Student'): Promise<DemoUserBundle> {
     if (shouldUseFirestore(uid) && firestoreDb) {
+      const cached = bundleCache.get(uid);
+      if (cached && Date.now() < cached.expiresAt) {
+        return structuredClone(cached.data);
+      }
+
       const profileRef = firestoreDb.collection('student_profiles').doc(uid);
       const profileSnap = await profileRef.get();
       if (!profileSnap.exists) {
-        const fresh = createFreshDemoBundle(uid, email, displayName);
-        await Promise.all([
-          firestoreDb.collection('users').doc(uid).set(
-            {
-              uid,
-              email,
-              display_name: displayName,
-              role: env.adminEmails.includes(email.toLowerCase()) ? 'admin' : 'student',
-              created_at: new Date().toISOString(),
-            },
-            { merge: true }
-          ),
-          profileRef.set(fresh.profile),
-          firestoreDb.collection('learning_progress').doc(uid).set(fresh.learningProgress),
-        ]);
-        return fresh;
+        await this.ensureStudentProfile(uid, email, displayName);
+        const freshBundle = createFreshDemoBundle(uid, email, displayName);
+        bundleCache.set(uid, {
+          data: structuredClone(freshBundle),
+          expiresAt: Date.now() + BUNDLE_CACHE_TTL_MS,
+        });
+        return freshBundle;
       }
 
       const [assessSnap, roadmapSnap, lpSnap, oppSnap, appSnap, resSnap] = await Promise.all([
@@ -500,7 +627,7 @@ export const store = {
         .slice(0, 5);
 
       const profileData = profileSnap.data() as StudentProfile & { project_progress?: ProjectProgressItem[] };
-      return {
+      const bundle: DemoUserBundle = {
         profile: profileData,
         assessment: assessments[0] || null,
         roadmap: roadmaps[0] || null,
@@ -512,6 +639,9 @@ export const store = {
         applications: appSnap.docs.map((d) => d.data() as ApplicationRecord),
         resumes,
       };
+      if (bundleCache.size >= 200) bundleCache.clear();
+      bundleCache.set(uid, { data: structuredClone(bundle), expiresAt: Date.now() + BUNDLE_CACHE_TTL_MS });
+      return bundle;
     }
 
     const local = loadLocalStore();
@@ -537,6 +667,7 @@ export const store = {
         updated_at: updatedAt,
       };
       await ref.set(next, { merge: true });
+      invalidateUserBundleCache(uid);
       return next;
     }
 
@@ -585,6 +716,7 @@ export const store = {
       const lp = (lpSnap.data() as LearningProgress | undefined) || createFreshDemoBundle(uid).learningProgress;
       lp.activity_log = [activityItem, ...(lp.activity_log || [])].slice(0, 20);
       await lpRef.set(lp, { merge: true });
+      invalidateUserBundleCache(uid);
       return assessment;
     }
 
@@ -623,6 +755,7 @@ export const store = {
         ? assess.saved_career_ids.filter((id) => id !== careerId)
         : [...assess.saved_career_ids, careerId];
       await doc.ref.set({ saved_career_ids: next }, { merge: true });
+      invalidateUserBundleCache(uid);
       return next;
     }
 
@@ -654,6 +787,7 @@ export const store = {
       const lp = (lpSnap.data() as LearningProgress | undefined) || createFreshDemoBundle(uid).learningProgress;
       lp.activity_log = [activityItem, ...(lp.activity_log || [])].slice(0, 20);
       await lpRef.set(lp, { merge: true });
+      invalidateUserBundleCache(uid);
       return roadmap;
     }
 
@@ -678,6 +812,23 @@ export const store = {
       long_term_goals?: string[];
       milestoneId?: string;
       completed?: boolean;
+      taskId?: string;
+      taskStatus?: 'pending' | 'in_progress' | 'completed';
+      evidence_note?: string;
+      evidence_url?: string;
+      rescheduleDueDate?: string;
+      confirmReschedule?: boolean;
+      addTask?: {
+        milestoneId?: string;
+        title: string;
+        what_to_do: string;
+        why_it_matters: string;
+        completion_criteria: string;
+        due_date: string;
+        priority?: 'high' | 'medium' | 'low';
+        linked_opportunity_id?: string;
+        linked_job_id?: string;
+      };
     }
   ): Promise<RoadmapRecord> {
     const now = new Date().toISOString();
@@ -686,62 +837,176 @@ export const store = {
       throw new Error('No active roadmap found. Generate a roadmap first.');
     }
 
+    if (patch.rescheduleDueDate && !patch.confirmReschedule) {
+      throw new Error('Rescheduling requires explicit student confirmation (confirmReschedule: true).');
+    }
+
+    let activityAction: string | null = null;
+    const completedProjectsMap = new Map(
+      bundle.projectProgress.map((p) => [p.project_id, p])
+    );
+    const completedCoursesSet = new Set(bundle.learningProgress.completed_course_ids);
+
+    const nextMilestones = bundle.roadmap.milestones.map((m, idx) => {
+      // Optionally add a connected task to a target milestone (or first incomplete milestone)
+      if (patch.addTask) {
+        const targetMatch =
+          (patch.addTask.milestoneId && m.id === patch.addTask.milestoneId) ||
+          (!patch.addTask.milestoneId &&
+            (m.id === (bundle.roadmap?.milestones.find((ms) => !ms.completed)?.id || bundle.roadmap?.milestones[0]?.id)));
+        if (targetMatch && idx === bundle.roadmap!.milestones.findIndex((ms) => ms.id === m.id)) {
+          const newTask = {
+            id: `tsk-ext-${crypto.randomUUID().slice(0, 6)}`,
+            title: patch.addTask.title,
+            cadence: 'weekly' as const,
+            what_to_do: patch.addTask.what_to_do,
+            why_it_matters: patch.addTask.why_it_matters,
+            completion_criteria: patch.addTask.completion_criteria,
+            status: 'pending' as const,
+            priority: patch.addTask.priority || ('medium' as const),
+            start_date: now.slice(0, 10),
+            due_date: patch.addTask.due_date,
+            reminder_enabled: true,
+            ...(patch.addTask.linked_opportunity_id
+              ? { linked_opportunity_id: patch.addTask.linked_opportunity_id }
+              : {}),
+            ...(patch.addTask.linked_job_id ? { linked_job_id: patch.addTask.linked_job_id } : {}),
+          };
+          activityAction = `Connected task "${patch.addTask.title}" to roadmap milestone "${m.title}"`;
+          return {
+            ...m,
+            tasks: [...(m.tasks || []), newTask],
+          };
+        }
+      }
+
+      if (patch.milestoneId && m.id === patch.milestoneId) {
+        // Reschedule milestone or task with confirmation
+        if (patch.rescheduleDueDate && patch.confirmReschedule && !patch.taskId) {
+          const originalDue = m.original_due_date || m.due_date;
+          activityAction = `Rescheduled milestone "${m.title}" from ${originalDue || 'unscheduled'} to ${patch.rescheduleDueDate}`;
+          return {
+            ...m,
+            ...(originalDue ? { original_due_date: originalDue } : {}),
+            due_date: patch.rescheduleDueDate,
+          };
+        }
+
+        // Update specific task within milestone
+        if (patch.taskId && Array.isArray(m.tasks)) {
+          const nextTasks = m.tasks.map((t) => {
+            if (t.id !== patch.taskId) return t;
+            if (patch.rescheduleDueDate && patch.confirmReschedule) {
+              const orig = t.original_due_date || t.due_date;
+              activityAction = `Rescheduled task "${t.title}" to ${patch.rescheduleDueDate}`;
+              return {
+                ...t,
+                ...(orig ? { original_due_date: orig } : {}),
+                due_date: patch.rescheduleDueDate,
+              };
+            }
+
+            const nextStatus = patch.taskStatus || t.status;
+            const nextNote =
+              patch.evidence_note !== undefined ? patch.evidence_note.trim() : t.evidence_note;
+            const nextUrl =
+              patch.evidence_url !== undefined ? patch.evidence_url.trim() : t.evidence_url;
+
+            if (nextStatus === 'completed' && t.requires_evidence) {
+              const linkedProjDone =
+                t.linked_project_id &&
+                completedProjectsMap.get(t.linked_project_id)?.status === 'completed';
+              const linkedCourseDone =
+                t.linked_course_id && completedCoursesSet.has(t.linked_course_id);
+              const hasEvidence =
+                Boolean(nextNote && nextNote.length >= 8) ||
+                Boolean(nextUrl && /^https?:\/\//i.test(nextUrl)) ||
+                linkedProjDone ||
+                linkedCourseDone;
+              if (!hasEvidence) {
+                throw new Error(
+                  `Cannot complete "${t.title}" without completion evidence: submit a deliverable note (>= 8 chars) or valid repository/demo URL, or complete the linked project.`
+                );
+              }
+            }
+
+            if (nextStatus === 'completed') {
+              activityAction = `Completed roadmap task: ${t.title}`;
+              return {
+                ...t,
+                status: 'completed' as const,
+                ...(nextNote ? { evidence_note: nextNote } : {}),
+                ...(nextUrl ? { evidence_url: nextUrl } : {}),
+                completed_at: now,
+              };
+            }
+            const { completed_at: _c, ...restTask } = t;
+            if (nextStatus === 'in_progress') {
+              activityAction = `Started roadmap task: ${t.title}`;
+            }
+            return {
+              ...restTask,
+              status: nextStatus,
+              ...(nextNote ? { evidence_note: nextNote } : {}),
+              ...(nextUrl ? { evidence_url: nextUrl } : {}),
+            };
+          });
+
+          const allTasksDone = nextTasks.length > 0 && nextTasks.every((t) => t.status === 'completed');
+          const anyActive = nextTasks.some((t) => t.status !== 'pending');
+          return {
+            ...m,
+            tasks: nextTasks,
+            status: allTasksDone ? ('completed' as const) : anyActive ? ('in_progress' as const) : ('not_started' as const),
+          };
+        }
+
+        // Toggle whole milestone completion
+        const done = patch.completed ?? !m.completed;
+        if (done) {
+          activityAction = `Completed milestone: ${m.title}`;
+          return {
+            ...m,
+            completed: true,
+            status: 'completed' as const,
+            completed_at: now,
+          };
+        }
+        const { completed_at: _removed, ...rest } = m;
+        return {
+          ...rest,
+          completed: false,
+          status: m.tasks?.some((t) => t.status !== 'pending') ? ('in_progress' as const) : ('not_started' as const),
+        };
+      }
+      return m;
+    });
+
     const nextRoadmap: RoadmapRecord = {
       ...bundle.roadmap,
       short_term_goals: patch.short_term_goals ?? bundle.roadmap.short_term_goals,
       long_term_goals: patch.long_term_goals ?? bundle.roadmap.long_term_goals,
-      milestones: bundle.roadmap.milestones.map((m) => {
-        if (patch.milestoneId && m.id === patch.milestoneId) {
-          const done = patch.completed ?? !m.completed;
-          if (done) {
-            return {
-              ...m,
-              completed: true,
-              completed_at: now,
-            };
-          }
-          const { completed_at: _removed, ...rest } = m;
-          return {
-            ...rest,
-            completed: false,
-          };
-        }
-        return m;
-      }),
+      milestones: nextMilestones,
       updated_at: now,
     };
 
-    const completedMilestone = patch.milestoneId
-      ? nextRoadmap.milestones.find((m) => m.id === patch.milestoneId && m.completed)
-      : null;
-
     if (shouldUseFirestore(uid) && firestoreDb) {
       await firestoreDb.collection('roadmaps').doc(nextRoadmap.roadmap_id).set(nextRoadmap, { merge: true });
-      if (completedMilestone) {
-        const lpRef = firestoreDb.collection('learning_progress').doc(uid);
-        const lpSnap = await lpRef.get();
-        const lp = (lpSnap.data() as LearningProgress | undefined) || createFreshDemoBundle(uid).learningProgress;
-        lp.activity_log = [
-          {
-            id: `act-${crypto.randomUUID().slice(0, 6)}`,
-            action: `Completed milestone: ${completedMilestone.title}`,
-            timestamp: now,
-          },
-          ...(lp.activity_log || []),
-        ].slice(0, 20);
-        await lpRef.set(lp, { merge: true });
+      if (activityAction) {
+        await this.updateLearningProgress(uid, { newActivity: activityAction });
       }
+      invalidateUserBundleCache(uid);
       return nextRoadmap;
     }
 
     const local = loadLocalStore();
     const current = local.bundles[uid] || createFreshDemoBundle(uid);
     current.roadmap = nextRoadmap;
-    if (completedMilestone) {
+    if (activityAction) {
       current.learningProgress.activity_log = [
         {
           id: `act-${crypto.randomUUID().slice(0, 6)}`,
-          action: `Completed milestone: ${completedMilestone.title}`,
+          action: activityAction,
           timestamp: now,
         },
         ...current.learningProgress.activity_log,
@@ -820,6 +1085,7 @@ export const store = {
 
     if (shouldUseFirestore(uid) && firestoreDb) {
       await firestoreDb.collection('learning_progress').doc(uid).set(next, { merge: true });
+      invalidateUserBundleCache(uid);
       return next;
     }
 
@@ -873,6 +1139,7 @@ export const store = {
         { merge: true }
       );
       await this.updateLearningProgress(uid, { newActivity: act.action });
+      invalidateUserBundleCache(uid);
       return nextList;
     }
 
@@ -898,6 +1165,7 @@ export const store = {
       } else {
         await col.add({ uid, opportunity_id: opportunityId, saved_at: now, reminder_enabled: true });
       }
+      invalidateUserBundleCache(uid);
       const allSnap = await col.where('uid', '==', uid).get();
       return allSnap.docs.map((d) => String(d.data().opportunity_id));
     }
@@ -930,6 +1198,7 @@ export const store = {
       await this.updateLearningProgress(uid, {
         newActivity: `Analysed resume "${record.filename}" for ${record.target_role}`,
       });
+      invalidateUserBundleCache(uid);
       const snap = await firestoreDb
         .collection('resumes')
         .where('uid', '==', uid)
@@ -970,6 +1239,7 @@ export const store = {
       await this.updateLearningProgress(uid, {
         newActivity: `Application "${record.role}" at ${record.company} set to ${record.status}`,
       });
+      invalidateUserBundleCache(uid);
       const snap = await firestoreDb.collection('applications').where('uid', '==', uid).get();
       return snap.docs.map((d) => d.data() as ApplicationRecord);
     }
@@ -1002,6 +1272,7 @@ export const store = {
       }
       if (existing.exists) {
         await ref.delete();
+        invalidateUserBundleCache(uid);
       }
       const snap = await firestoreDb.collection('applications').where('uid', '==', uid).get();
       return snap.docs.map((d) => d.data() as ApplicationRecord);

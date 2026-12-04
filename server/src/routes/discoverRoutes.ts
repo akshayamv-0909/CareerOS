@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth.js';
-import { scoreCareersForStudent } from '../services/careerEngine.js';
+import { scoreCareersForStudent, buildRoadmapForCareer } from '../services/careerEngine.js';
 import { personalizeCareerExplanations } from '../services/gemini.js';
 import { store } from '../services/store.js';
 import type { AssessmentRecord } from '../../../shared/types.js';
@@ -21,6 +21,8 @@ const assessmentSchema = z.object({
   work_preference: z.string().default(''),
   career_clarity: z.enum(['undecided', 'exploring', 'focused']).default('undecided'),
   aspirations: z.string().max(600).default(''),
+  weekly_study_hours: z.number().min(2).max(60).optional(),
+  learning_pace: z.enum(['steady', 'balanced', 'intensive']).optional(),
 });
 
 discoverRouter.get('/assessment', async (req: AuthenticatedRequest, res) => {
@@ -70,6 +72,10 @@ discoverRouter.post('/assessment', async (req: AuthenticatedRequest, res) => {
     non_technical_skills: parsed.data.non_technical_skills,
     work_preference: parsed.data.work_preference,
     aspirations: parsed.data.aspirations,
+    ...(parsed.data.weekly_study_hours !== undefined
+      ? { weekly_study_hours: parsed.data.weekly_study_hours }
+      : {}),
+    ...(parsed.data.learning_pace !== undefined ? { learning_pace: parsed.data.learning_pace } : {}),
   });
 
   res.status(201).json({
@@ -88,6 +94,49 @@ discoverRouter.post('/save-career', async (req: AuthenticatedRequest, res) => {
   }
   const saved_career_ids = await store.toggleSavedCareer(user.uid, careerId);
   res.json({ saved_career_ids });
+});
+
+discoverRouter.post('/select-goal', async (req: AuthenticatedRequest, res) => {
+  const user = req.authUser!;
+  const careerId = String(req.body?.career_id || '').trim();
+  const learningPace = req.body?.learning_pace as 'steady' | 'balanced' | 'intensive' | undefined;
+  const weeklyStudyHours =
+    typeof req.body?.weekly_study_hours === 'number' ? req.body.weekly_study_hours : undefined;
+
+  const [bundle, catalog] = await Promise.all([
+    store.getUserBundle(user.uid, user.email, user.display_name),
+    store.getCatalog(),
+  ]);
+  const career = catalog.careers.find((c) => c.career_id === careerId);
+  if (!career) {
+    return res.status(400).json({ error: 'Valid career_id is required to select a career goal.' });
+  }
+
+  await store.updateProfile(user.uid, {
+    target_career_id: career.career_id,
+    ...(learningPace ? { learning_pace: learningPace } : {}),
+    ...(weeklyStudyHours ? { weekly_study_hours: weeklyStudyHours } : {}),
+  });
+
+  const updatedBundle = await store.getUserBundle(user.uid);
+  const roadmap = buildRoadmapForCareer(
+    career,
+    updatedBundle.profile,
+    catalog.courses,
+    catalog.projects,
+    {
+      assessment: updatedBundle.assessment,
+      existingProgress: updatedBundle.learningProgress,
+      learningPace,
+      weeklyStudyHours,
+    }
+  );
+  const saved = await store.saveRoadmap(user.uid, roadmap);
+  res.status(201).json({
+    targetCareer: career,
+    roadmap: saved,
+    profile: updatedBundle.profile,
+  });
 });
 
 discoverRouter.get('/careers/:careerId', async (req: AuthenticatedRequest, res) => {

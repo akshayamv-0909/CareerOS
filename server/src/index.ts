@@ -1,5 +1,6 @@
 import { createApp } from './app.js';
-import { env, getServiceStatus, isFirebaseConfigured } from './config/env.js';
+import { env, getServiceStatus, isFirebaseConfigured, isGeminiConfigured } from './config/env.js';
+import { runGeminiDiagnosticProbe } from './services/gemini.js';
 import { store } from './services/store.js';
 
 const app = createApp();
@@ -11,5 +12,16 @@ app.listen(env.port, '0.0.0.0', () => {
     store.ensureFirestoreCatalogSeeded().catch((err) => {
       console.warn('Firestore auto-seed warning:', err instanceof Error ? err.message : err);
     });
+  }
+  if (isGeminiConfigured() && env.nodeEnv !== 'test') {
+    runGeminiDiagnosticProbe(true)
+      .then((res) => {
+        if (res.operational) {
+          console.log(`Gemini live probe succeeded (${res.model}, ${res.latencyMs}ms).`);
+        } else {
+          console.warn(`Gemini live probe failed (${res.model}): ${res.error}`);
+        }
+      })
+      .catch(() => {});
   }
 });

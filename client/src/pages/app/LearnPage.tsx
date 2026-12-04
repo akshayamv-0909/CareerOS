@@ -1,23 +1,33 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { BookOpen, CheckCircle2, CheckSquare, ExternalLink, Plus, Square } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { BookOpen, CheckCircle2, CheckSquare, ExternalLink, Plus, RefreshCw, Square } from 'lucide-react';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { apiFetch } from '../../services/api';
 import { useAgent, useAgentModule } from '../../context/AgentContext';
-import { Badge, Button, Input, PageHeader, Panel } from '../../components/ui/Primitives';
+import { Badge, Button, Input, PageHeader, Panel, ProgressBar } from '../../components/ui/Primitives';
 import { ErrorBanner, LoadingSkeleton, RecordProvenanceBadge } from '../../components/ui/States';
-import type { CareerRecord, CourseRecord, LearningProgress } from '@shared/types';
+import type {
+  CareerRecord,
+  CourseRecord,
+  LearningProgress,
+  SkillGapDetail,
+  WeeklyActionPlan,
+} from '@shared/types';
 
 interface RankedCourse extends CourseRecord {
   covers_missing_skills: string[];
   relevance_score: number;
+  connected_milestones?: { id: string; title: string; week: string; completed: boolean }[];
 }
 
 interface LearnResponse {
   targetCareer: CareerRecord;
   matchingSkills: string[];
   missingSkills: string[];
+  skillBreakdown?: SkillGapDetail[];
   courses: RankedCourse[];
   learningProgress: LearningProgress;
+  weeklyPlan?: WeeklyActionPlan;
 }
 
 export function LearnPage() {
@@ -26,6 +36,7 @@ export function LearnPage() {
   const [data, setData] = useState<LearnResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
   const [newTask, setNewTask] = useState('');
   const [dailyGoal, setDailyGoal] = useState(30);
 
@@ -48,11 +59,53 @@ export function LearnPage() {
   }, [load]);
 
   const handleCourseAction = async (endpoint: '/api/learn/enroll' | '/api/learn/complete', courseId: string) => {
-    const res = await apiFetch<{ learningProgress: LearningProgress }>(endpoint, {
-      method: 'POST',
-      body: JSON.stringify({ course_id: courseId }),
-    });
-    setData((prev) => (prev ? { ...prev, learningProgress: res.learningProgress } : prev));
+    setFeedback(null);
+    const res = await apiFetch<{ learningProgress: LearningProgress; weeklyPlan?: WeeklyActionPlan }>(
+      endpoint,
+      {
+        method: 'POST',
+        body: JSON.stringify({ course_id: courseId }),
+      }
+    );
+    setData((prev) =>
+      prev
+        ? {
+            ...prev,
+            learningProgress: res.learningProgress,
+            weeklyPlan: res.weeklyPlan || prev.weeklyPlan,
+          }
+        : prev
+    );
+    setFeedback(
+      endpoint === '/api/learn/complete'
+        ? 'Course progress saved and synced with your connected roadmap milestones.'
+        : 'Course started and added to your active learning tracker.'
+    );
+  };
+
+  const handleWeeklyReview = async (confirmShift = false) => {
+    setFeedback(null);
+    try {
+      const res = await apiFetch<{ review: { summary: string; schedule_impact: string }; learningProgress: LearningProgress; weeklyPlan?: WeeklyActionPlan }>(
+        '/api/learn/weekly-review',
+        {
+          method: 'POST',
+          body: JSON.stringify({ confirmShift }),
+        }
+      );
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              learningProgress: res.learningProgress,
+              weeklyPlan: res.weeklyPlan || prev.weeklyPlan,
+            }
+          : prev
+      );
+      setFeedback(`${res.review.summary} ${res.review.schedule_impact}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to complete weekly review');
+    }
   };
 
   const handleToggleWeekly = async (itemId: string) => {
@@ -89,7 +142,7 @@ export function LearnPage() {
   if (loading) return <LoadingSkeleton rows={4} />;
   if (error || !data) return <ErrorBanner message={error || 'Unable to load courses'} onRetry={load} />;
 
-  const { targetCareer, matchingSkills, missingSkills, courses, learningProgress } = data;
+  const { targetCareer, matchingSkills, missingSkills, skillBreakdown = [], courses, learningProgress, weeklyPlan } = data;
   const chartData = [
     { name: 'Acquired Skills', count: matchingSkills.length },
     { name: 'Missing Skills', count: missingSkills.length },
@@ -104,11 +157,22 @@ export function LearnPage() {
         title="Learning Hub & Skill-Gap Tracker"
         description={`Verified courses and weekly study goals aligned with ${targetCareer.role_name}.`}
         actions={
-          <Button variant="outline" size="sm" onClick={() => openDrawer()}>
-            Ask Companion for Study Plan
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Link to="/app/roadmap" className="text-xs font-medium px-3 py-1.5 border border-[#E1E5E2] bg-white rounded-md text-[#172C43] hover:bg-[#F5F6F4]">
+              View Roadmap
+            </Link>
+            <Button variant="outline" size="sm" onClick={() => openDrawer()}>
+              Ask Companion for Study Plan
+            </Button>
+          </div>
         }
       />
+
+      {feedback && (
+        <div role="status" className="p-3 rounded-md bg-[#E8F0EB] border border-[#C9DBD1] text-xs text-[#23473D]">
+          {feedback}
+        </div>
+      )}
 
       {/* Skill Gap + Chart + Weekly Plan */}
       <div className="grid lg:grid-cols-12 gap-5">
@@ -211,17 +275,67 @@ export function LearnPage() {
               />
             </div>
             <Button type="submit" size="sm" variant="secondary">
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               Add Task
             </Button>
           </form>
+
+          {weeklyPlan && (
+            <div className="pt-3 border-t border-[#E1E5E2] space-y-2 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-semibold text-[#172C43]">
+                  Weekly Objective: <span className="font-normal text-[#263F58]">{weeklyPlan.weekly_objective}</span>
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  <Button size="sm" variant="outline" onClick={() => handleWeeklyReview(false)}>
+                    <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                    End-of-Week Review
+                  </Button>
+                  {weeklyPlan.delayed_tasks_count > 0 && (
+                    <Button size="sm" variant="secondary" onClick={() => handleWeeklyReview(true)}>
+                      Rebalance {weeklyPlan.delayed_tasks_count} Overdue
+                    </Button>
+                  )}
+                </div>
+              </div>
+              <p className="text-[#4A6075]">
+                Completion deadline: <strong className="text-[#172C43]">{weeklyPlan.completion_deadline}</strong> · Study target: {weeklyPlan.weekly_study_hours} hrs/wk
+              </p>
+            </div>
+          )}
         </Panel>
       </div>
+
+      {/* Required Career Skills Proficiency Breakdown */}
+      {skillBreakdown.length > 0 && (
+        <Panel className="space-y-3">
+          <h2 className="text-base font-semibold text-[#172C43]">
+            Required Skill Proficiency vs Target Role ({targetCareer.role_name})
+          </h2>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+            {skillBreakdown.map((sk) => (
+              <div key={sk.skill} className="p-3 bg-[#F5F6F4] border border-[#E1E5E2] rounded-md space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[#172C43]">{sk.skill}</span>
+                  <Badge tone={sk.status === 'mastered' ? 'sage' : sk.status === 'in_progress' ? 'navy' : 'amber'}>
+                    {sk.status.replace('_', ' ')}
+                  </Badge>
+                </div>
+                <ProgressBar value={sk.current_proficiency} max={100} />
+                <p className="text-[11px] text-[#4A6075]">
+                  Current {sk.current_proficiency}% · Target {sk.required_proficiency}%
+                  {sk.gap_pct > 0 ? ` · Gap ${sk.gap_pct}%` : ' · Ready'}
+                </p>
+              </div>
+            ))}
+          </div>
+        </Panel>
+      )}
 
       {/* Verified Course Catalog */}
       <div className="space-y-3">
         <h2 className="text-base font-semibold text-[#172C43]">
-          Recommended Verified Courses ({courses.length})
+          Career-Aligned Verified Courses ({courses.length})
         </h2>
         <div className="grid md:grid-cols-2 gap-4">
           {courses.map((course) => {
@@ -247,6 +361,12 @@ export function LearnPage() {
                     </p>
                   )}
 
+                  {course.connected_milestones && course.connected_milestones.length > 0 && (
+                    <p className="text-[11px] text-[#3E5266]">
+                      Roadmap milestone: <Link to="/app/roadmap" className="font-medium text-[#172C43] underline">{course.connected_milestones[0].week}: {course.connected_milestones[0].title}</Link>
+                    </p>
+                  )}
+
                   <div className="flex flex-wrap gap-1">
                     {course.related_skills.map((s) => (
                       <Badge key={s} tone="neutral">
@@ -263,11 +383,16 @@ export function LearnPage() {
                       href={course.resource_url}
                       target="_blank"
                       rel="noreferrer"
+                      onClick={() => {
+                        if (!isEnrolled && !isDone) {
+                          void handleCourseAction('/api/learn/enroll', course.course_id);
+                        }
+                      }}
                       className="inline-flex items-center gap-1 text-xs font-medium text-[#172C43] hover:underline"
                     >
-                      <BookOpen className="w-3.5 h-3.5 text-[#527C70]" />
-                      Open Official Course
-                      <ExternalLink className="w-3 h-3" />
+                      <BookOpen className="w-3.5 h-3.5 text-[#527C70]" aria-hidden="true" />
+                      Start Learning (Official Course)
+                      <ExternalLink className="w-3 h-3" aria-hidden="true" />
                     </a>
 
                     <div className="flex gap-1.5">
@@ -285,7 +410,7 @@ export function LearnPage() {
                         variant={isDone ? 'secondary' : 'outline'}
                         onClick={() => handleCourseAction('/api/learn/complete', course.course_id)}
                       >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                         {isDone ? 'Completed' : 'Mark Complete'}
                       </Button>
                     </div>

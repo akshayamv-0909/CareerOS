@@ -68,13 +68,14 @@ agentRouter.post('/chat', async (req: AuthenticatedRequest, res) => {
     timestamp: new Date().toISOString(),
   };
 
+  const history = await store.getAgentMessages(user.uid);
   const assistantMsg = await runAgentTurn(
     user.uid,
     parsed.data.message,
-    parsed.data.context as AgentContextPayload
+    parsed.data.context as AgentContextPayload,
+    history
   );
 
-  const history = await store.getAgentMessages(user.uid);
   const nextHistory = [...history, userMsg, assistantMsg].slice(-40);
   await store.saveAgentMessages(user.uid, nextHistory);
 

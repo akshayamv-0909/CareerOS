@@ -47,6 +47,21 @@ async function main() {
     console.log(`Seeded ${col.rows.length} records into Firestore collection "${col.name}".`);
   }
 
+  const cleanupBatch = db.batch();
+  for (const oldOppId of ['sample-campus-ideathon']) {
+    cleanupBatch.delete(db.collection('opportunities').doc(oldOppId));
+  }
+  for (const oldJobId of [
+    'sample-job-ml-intern',
+    'sample-job-fullstack-intern',
+    'sample-job-data-analyst',
+    'sample-job-cloud-intern',
+  ]) {
+    cleanupBatch.delete(db.collection('jobs').doc(oldJobId));
+  }
+  await cleanupBatch.commit();
+  console.log('Cleaned up legacy fake sample opportunity/job fixtures from Firestore.');
+
   console.log('Firestore catalog seeding complete.');
   process.exit(0);
 }

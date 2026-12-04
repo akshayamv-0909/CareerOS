@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -8,7 +8,7 @@ import { ErrorBanner } from '../../components/ui/States';
 
 export function RegisterPage() {
   const navigate = useNavigate();
-  const { registerWithEmail, enterDemoMode, status } = useAuth();
+  const { user, loading, authError, clearAuthError, registerWithEmail, enterDemoMode, status } = useAuth();
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -17,9 +17,16 @@ export function RegisterPage() {
 
   const serverMismatch = Boolean(isClientFirebaseConfigured && status && !status.firebaseConfigured);
 
+  useEffect(() => {
+    if (!loading && user) {
+      navigate('/app/overview', { replace: true });
+    }
+  }, [loading, user, navigate]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    clearAuthError();
     setSubmitting(true);
     try {
       await registerWithEmail(email, password, displayName);
@@ -33,6 +40,7 @@ export function RegisterPage() {
 
   const handleDemo = async () => {
     setError(null);
+    clearAuthError();
     setSubmitting(true);
     try {
       await enterDemoMode('populated');
@@ -43,6 +51,8 @@ export function RegisterPage() {
       setSubmitting(false);
     }
   };
+
+  const visibleError = error || authError;
 
   return (
     <div className="max-w-md mx-auto px-4 py-12">
@@ -73,7 +83,7 @@ export function RegisterPage() {
           </div>
         )}
 
-        {error && <ErrorBanner message={error} />}
+        {visibleError && <ErrorBanner message={visibleError} />}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <Input

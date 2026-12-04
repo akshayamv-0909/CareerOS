@@ -25,7 +25,13 @@ import {
   Textarea,
 } from '../../components/ui/Primitives';
 import { ErrorBanner, LoadingSkeleton } from '../../components/ui/States';
-import type { AssessmentRecord, CareerRecommendation, CareerRecord, StudentProfile } from '@shared/types';
+import type {
+  AssessmentRecord,
+  CareerRecommendation,
+  CareerRecord,
+  LearningPace,
+  StudentProfile,
+} from '@shared/types';
 
 const SUBJECT_OPTIONS = [
   'Mathematics',
@@ -117,6 +123,7 @@ function MultiChoiceGrid({
           <button
             key={opt}
             type="button"
+            aria-pressed={active}
             onClick={() => onToggle(opt)}
             className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors text-left ${
               active
@@ -157,6 +164,8 @@ export function DiscoverPage() {
     work_preference: WORK_PREFERENCES[4],
     career_clarity: 'undecided',
     aspirations: '',
+    weekly_study_hours: 8,
+    learning_pace: 'balanced',
   });
 
   const loadData = useCallback(async () => {
@@ -184,6 +193,10 @@ export function DiscoverPage() {
           res.assessment?.answers.work_preference || res.profile.work_preference || WORK_PREFERENCES[4],
         career_clarity: res.assessment?.answers.career_clarity || 'undecided',
         aspirations: res.assessment?.answers.aspirations ?? res.profile.aspirations ?? '',
+        weekly_study_hours:
+          res.assessment?.answers.weekly_study_hours ?? res.profile.weekly_study_hours ?? 8,
+        learning_pace:
+          res.assessment?.answers.learning_pace ?? res.profile.learning_pace ?? 'balanced',
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load discovery assessment');
@@ -368,6 +381,7 @@ export function DiscoverPage() {
                     <button
                       key={opt.id}
                       type="button"
+                      aria-pressed={answers.career_clarity === opt.id}
                       onClick={() =>
                         setAnswers({
                           ...answers,
@@ -483,8 +497,33 @@ export function DiscoverPage() {
           {step === 5 && (
             <div className="space-y-4">
               <h2 className="text-base font-semibold text-[#172C43]">
-                5. Aspirations & Review
+                5. Study Time, Learning Pace & Aspirations
               </h2>
+              <div className="grid sm:grid-cols-2 gap-4">
+                <Select
+                  label="Weekly Study Time Available"
+                  value={String(answers.weekly_study_hours || 8)}
+                  onChange={(e) =>
+                    setAnswers({ ...answers, weekly_study_hours: Number(e.target.value) })
+                  }
+                >
+                  <option value="4">3–5 hours / week (Light academic load)</option>
+                  <option value="8">6–10 hours / week (Balanced semester pace)</option>
+                  <option value="14">12+ hours / week (Intensive placement prep)</option>
+                </Select>
+
+                <Select
+                  label="Preferred Learning Pace"
+                  value={answers.learning_pace || 'balanced'}
+                  onChange={(e) =>
+                    setAnswers({ ...answers, learning_pace: e.target.value as LearningPace })
+                  }
+                >
+                  <option value="steady">Steady (3 weeks per roadmap phase)</option>
+                  <option value="balanced">Balanced (2 weeks per roadmap phase)</option>
+                  <option value="intensive">Intensive (1 week per roadmap phase)</option>
+                </Select>
+              </div>
               <Textarea
                 label="What would you like to achieve over the next 1–2 years? (Optional)"
                 rows={3}

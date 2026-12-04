@@ -13,13 +13,18 @@ import {
   ProgressBar,
   Select,
 } from '../../components/ui/Primitives';
-import { ErrorBanner, LoadingSkeleton, RecordProvenanceBadge } from '../../components/ui/States';
+import { EmptyState, ErrorBanner, LoadingSkeleton, RecordProvenanceBadge } from '../../components/ui/States';
 import type { ApplicationRecord, JobRecord } from '@shared/types';
 
 interface MatchedJob extends JobRecord {
   matching_skills: string[];
   missing_skills: string[];
   match_pct: number;
+  target_career_match?: boolean;
+  eligibility_status?: string;
+  why_it_matches?: string;
+  missing_requirements?: string[];
+  preparation_needed?: string;
 }
 
 export function JobsPage() {
@@ -149,6 +154,12 @@ export function JobsPage() {
                       </Badge>
                       <Badge tone="neutral">{job.mode}</Badge>
                       <span className="text-xs text-[#4A6075]">{job.location}</span>
+                      {job.target_career_match && <Badge tone="sage">Target Career Fit</Badge>}
+                      {job.eligibility_status && (
+                        <Badge tone={job.eligibility_status === 'Eligible' ? 'sage' : 'amber'}>
+                          {job.eligibility_status}
+                        </Badge>
+                      )}
                       {tracked && <Badge tone="sage">Tracked: {tracked.status}</Badge>}
                     </div>
                     <h2 className="text-base font-semibold text-[#172C43]">{job.role}</h2>
@@ -160,12 +171,26 @@ export function JobsPage() {
                   </div>
                 </div>
 
+                {job.why_it_matches && (
+                  <p className="text-[11px] text-[#23473D] bg-[#E8F0EB] px-2.5 py-1 rounded">
+                    Why it matches: {job.why_it_matches}
+                  </p>
+                )}
+
                 <p className="text-xs text-[#263F58] leading-relaxed">{job.company_overview}</p>
 
                 <div className="text-xs text-[#4A6075]">
                   <strong className="text-[#172C43]">Eligibility:</strong> {job.eligibility} ·{' '}
                   <strong className="text-[#172C43]">Experience:</strong> {job.experience}
                 </div>
+
+                {job.missing_requirements && job.missing_requirements.length > 0 && (
+                  <div className="text-[11px] text-[#6E4000] bg-[#FEF7E6] border border-[#E8C987] rounded p-2 space-y-0.5">
+                    <p className="font-semibold">Preparation & Requirements Check:</p>
+                    <p>{job.missing_requirements.join(' · ')}</p>
+                    {job.preparation_needed && <p className="text-[#263F58]">Next step: {job.preparation_needed}</p>}
+                  </div>
+                )}
 
                 <div className="grid sm:grid-cols-2 gap-3 text-xs">
                   <div>
@@ -212,7 +237,16 @@ export function JobsPage() {
                           kind: 'job',
                           id: job.job_id,
                           title: job.role,
-                          summary: `${job.company} (${job.match_pct}% skill match)`,
+                          summary: `${job.company} (${job.match_pct}% skill match; missing: ${job.missing_skills.join(', ') || 'none'})`,
+                          data: {
+                            company: job.company,
+                            type: job.type,
+                            eligibility: job.eligibility,
+                            required_skills: job.required_skills,
+                            missing_skills: job.missing_skills,
+                            application_url: job.record_type === 'sample_demo' ? undefined : job.application_url,
+                            record_type: job.record_type,
+                          },
                         });
                       }}
                     >
@@ -220,25 +254,44 @@ export function JobsPage() {
                       Analyse with Agent
                     </Button>
 
-                    <Button
-                      size="sm"
-                      variant={tracked ? 'secondary' : 'outline'}
-                      onClick={() => handleTrackJob(job, tracked?.status || 'Interested')}
-                    >
-                      {tracked ? `Saved (${tracked.status})` : 'Track Application'}
-                    </Button>
+                    {job.record_type !== 'sample_demo' ? (
+                      <>
+                        <Button
+                          size="sm"
+                          variant={tracked ? 'secondary' : 'outline'}
+                          onClick={() => handleTrackJob(job, tracked?.status || 'Interested')}
+                        >
+                          {tracked ? `Saved (${tracked.status})` : 'Track Application'}
+                        </Button>
 
-                    <a href={job.application_url} target="_blank" rel="noreferrer">
-                      <Button size="sm" variant="primary">
-                        Apply Externally
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </Button>
-                    </a>
+                        <a href={job.application_url} target="_blank" rel="noreferrer">
+                          <Button size="sm" variant="primary">
+                            Apply Externally
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </Button>
+                        </a>
+                      </>
+                    ) : (
+                      <Badge tone="amber">Sample Fixture — External Apply Disabled</Badge>
+                    )}
                   </div>
                 </div>
               </Panel>
             );
           })}
+
+          {jobs.length === 0 && (
+            <EmptyState
+              icon={<Briefcase className="w-5 h-5" />}
+              title="No verified internships or jobs found"
+              description="Try clearing your search or role type filter to view verified early-career opportunities."
+              actionLabel="Reset Filters"
+              onAction={() => {
+                setQ('');
+                setTypeFilter('all');
+              }}
+            />
+          )}
         </div>
       )}
     </div>

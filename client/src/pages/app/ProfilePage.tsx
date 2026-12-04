@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { CheckCircle2, Plus, Save, X } from 'lucide-react';
 import { apiFetch } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -37,6 +37,7 @@ function TagSelector({
   onChange: (next: string[]) => void;
 }) {
   const [draft, setDraft] = useState('');
+  const inputId = useId();
 
   const addTag = (tag: string) => {
     const clean = tag.trim();
@@ -53,22 +54,25 @@ function TagSelector({
 
   return (
     <div className="space-y-2">
-      <span className="block text-xs font-medium text-[#172C43]">{label}</span>
+      <label htmlFor={inputId} className="block text-xs font-medium text-[#172C43]">
+        {label}
+      </label>
       <div className="flex flex-wrap gap-1.5">
         {values.map((v) => (
           <span
             key={v}
-            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-[#E8F0EB] text-[#2D5247] border border-[#C9DBD1] rounded"
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-[#E8F0EB] text-[#23473D] border border-[#B6CFC0] rounded"
           >
             {v}
             <button type="button" onClick={() => removeTag(v)} aria-label={`Remove ${v}`}>
-              <X className="w-3 h-3" />
+              <X className="w-3 h-3" aria-hidden="true" />
             </button>
           </span>
         ))}
       </div>
       <div className="flex gap-2">
         <input
+          id={inputId}
           type="text"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -79,10 +83,10 @@ function TagSelector({
             }
           }}
           placeholder={`Add ${label.toLowerCase()} and press Enter`}
-          className="flex-1 px-3 py-1.5 text-sm bg-white border border-[#E1E5E2] rounded-md text-[#172C43] focus:outline-none focus:border-[#527C70]"
+          className="flex-1 px-3 py-1.5 text-sm bg-white border border-[#CBD2CE] rounded-md text-[#172C43] focus:outline-none focus:border-[#3E6358]"
         />
         <Button type="button" size="sm" variant="outline" onClick={() => addTag(draft)}>
-          <Plus className="w-3.5 h-3.5" />
+          <Plus className="w-3.5 h-3.5" aria-hidden="true" />
           Add
         </Button>
       </div>
@@ -96,7 +100,7 @@ function TagSelector({
                 key={s}
                 type="button"
                 onClick={() => addTag(s)}
-                className="px-2 py-0.5 text-[11px] bg-[#F5F6F4] hover:bg-[#E8F0EB] text-[#4A6075] border border-[#E1E5E2] rounded"
+                className="px-2 py-0.5 text-[11px] bg-[#F5F6F4] hover:bg-[#E8F0EB] text-[#3E5266] border border-[#CBD2CE] rounded"
               >
                 + {s}
               </button>

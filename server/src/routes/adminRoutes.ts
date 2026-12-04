@@ -54,12 +54,16 @@ function requireAdminWrite(req: AuthenticatedRequest, res: any, next: any) {
 
 adminRouter.use(requireAdminReadOrDemo);
 
-adminRouter.get('/datasets', async (_req, res) => {
-  const [catalog, importLogs] = await Promise.all([store.getCatalog(), store.getImportLogs()]);
-  res.json({
-    catalog,
-    importLogs,
-  });
+adminRouter.get('/datasets', async (_req, res, next) => {
+  try {
+    const [catalog, importLogs] = await Promise.all([store.getCatalog(), store.getImportLogs()]);
+    res.json({
+      catalog,
+      importLogs,
+    });
+  } catch (err) {
+    next(err);
+  }
 });
 
 adminRouter.post('/import', requireAdminWrite, upload.single('file'), async (req, res) => {

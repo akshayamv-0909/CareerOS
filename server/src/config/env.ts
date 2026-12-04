@@ -20,6 +20,11 @@ export function cleanEnvValue(value: string | undefined): string {
   return (value || '').trim().replace(/^(['"])([\s\S]*)\1$/, '$2').trim();
 }
 
+export function cleanGeminiApiKey(value: string | undefined): string {
+  const cleaned = cleanEnvValue(value);
+  return cleaned.replace(/^GEMINI_API_KEY\s*=\s*/i, '').trim().replace(/^(['"])([\s\S]*)\1$/, '$2').trim();
+}
+
 export function parseFirebasePrivateKey(value: string | undefined): string {
   if (!value) return '';
   // Strip optional trailing JSON comma and matching single/double quotes (including multiline keys)
@@ -66,7 +71,7 @@ const saFallback = loadServiceAccountFallback();
 export const env = {
   port: Number(process.env.PORT || 8080),
   nodeEnv: process.env.NODE_ENV || 'development',
-  geminiApiKey: cleanEnvValue(process.env.GEMINI_API_KEY),
+  geminiApiKey: cleanGeminiApiKey(process.env.GEMINI_API_KEY),
   geminiModel: cleanEnvValue(process.env.GEMINI_MODEL) || 'gemini-2.5-flash',
   firebaseProjectId: cleanEnvValue(process.env.FIREBASE_PROJECT_ID || saFallback.project_id),
   firebaseClientEmail: cleanEnvValue(process.env.FIREBASE_CLIENT_EMAIL || saFallback.client_email),

@@ -311,4 +311,79 @@ describe('Authenticated & Workspace Flows', () => {
       expect(screen.queryByRole('dialog', { name: /AI Career Companion/i })).not.toBeInTheDocument();
     });
   });
+
+  it('displays deadline alerts popover in WorkspaceLayout, marks alerts read, and passes axe checks', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+      if (url.includes('/api/workspace/alerts/read')) {
+        return mockJsonResponse({ read_alert_ids: ['a-1'] });
+      }
+      if (url.includes('/api/workspace/alerts')) {
+        return mockJsonResponse({
+          alerts: [
+            {
+              id: 'a-1',
+              kind: 'due_today',
+              severity: 'warning',
+              title: 'Task Due Today',
+              message: 'Your React fundamentals milestone is due today.',
+              module: 'roadmap',
+              route: '/app/roadmap',
+              read: false,
+              created_at: '2026-12-04T00:00:00Z',
+            },
+          ],
+          unreadCount: 1,
+        });
+      }
+      return mockJsonResponse({
+        firebaseConfigured: false,
+        geminiConfigured: false,
+        mode: 'demo',
+        geminiModel: 'gemini-2.5-flash',
+      });
+    });
+
+    const user = userEvent.setup();
+    const { container } = render(
+      <MemoryRouter initialEntries={['/app/overview']}>
+        <AuthProvider>
+          <AgentProvider>
+            <Routes>
+              <Route
+                path="/app/*"
+                element={
+                  <WorkspaceLayout
+                    status={{
+                      firebaseConfigured: false,
+                      geminiConfigured: false,
+                      mode: 'demo',
+                      geminiModel: 'gemini-2.5-flash',
+                    }}
+                    userLabel="Ananya Sharma"
+                    isDemo={true}
+                  />
+                }
+              />
+            </Routes>
+          </AgentProvider>
+        </AuthProvider>
+      </MemoryRouter>
+    );
+
+    const alertsBtn = await screen.findByRole('button', { name: /Deadlines and Alerts/i });
+    await waitFor(() => {
+      expect(alertsBtn).toHaveTextContent('1');
+    });
+    await user.click(alertsBtn);
+    expect(screen.getByRole('region', { name: /Deadlines and Alerts/i })).toBeInTheDocument();
+    expect(screen.getByText(/Your React fundamentals milestone is due today/i)).toBeInTheDocument();
+
+    await expectNoSeriousAxeViolations(container);
+
+    await user.click(screen.getByRole('button', { name: /Mark all read/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/0 unread/i)).toBeInTheDocument();
+    });
+  });
 });

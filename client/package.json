@@ -8,7 +8,7 @@
     "build": "tsc -p tsconfig.json && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:unit": "vitest run src/__tests__/components.test.tsx src/__tests__/auth.test.tsx",
+    "test:unit": "vitest run src/__tests__/components.test.tsx src/__tests__/auth.test.tsx src/__tests__/google-auth.test.tsx",
     "test:integration": "vitest run src/__tests__/workspace.test.tsx",
     "test:a11y": "vitest run src/__tests__/a11y.test.tsx src/__tests__/components.test.tsx src/__tests__/workspace.test.tsx",
     "typecheck": "tsc -p tsconfig.json --noEmit"

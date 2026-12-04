@@ -244,4 +244,228 @@ describe('CareerOS End-to-End Student Journey & Security Boundaries', () => {
     expect(msg.content).toMatch(/rate limit/i);
     expect(msg.tools_used?.length).toBeGreaterThanOrEqual(1);
   });
+
+  it('executes connected CareerOS ecosystem scenarios A-H for Full-Stack Developer across all 8 blocks', async () => {
+    const email = `fullstack_${Date.now()}@ace.edu.in`;
+    const password = 'ConnectedPassword1!';
+    const reg = await request(app)
+      .post('/api/auth/register')
+      .send({ email, password, display_name: 'FullStack Student' });
+    expect(reg.status).toBe(201);
+    const token = reg.body.token as string;
+
+    // Scenario A: Discover assessment -> Select Full-Stack Developer -> 6-phase personalized roadmap
+    const assess = await request(app)
+      .post('/api/discover/assessment')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        academic_background: 'B.Tech Undergraduate',
+        year_of_study: '3rd Year',
+        favourite_subjects: ['Web Technologies', 'Database Management'],
+        interests: ['Building Software', 'Product Design'],
+        strengths: ['Building Prototypes', 'System Thinking'],
+        technical_skills: ['JavaScript', 'Git & GitHub'],
+        non_technical_skills: ['Structured Communication'],
+        work_preference: 'Collaborative product engineering team',
+        career_clarity: 'focused',
+        aspirations: 'Become a Full-Stack Web Developer',
+        weekly_study_hours: 10,
+        learning_pace: 'balanced',
+      });
+    expect(assess.status).toBe(201);
+
+    const selectGoal = await request(app)
+      .post('/api/discover/select-goal')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ career_id: 'fullstack-developer', learning_pace: 'balanced', weekly_study_hours: 10 });
+    expect(selectGoal.status).toBe(201);
+    expect(selectGoal.body.targetCareer.career_id).toBe('fullstack-developer');
+    expect(selectGoal.body.roadmap.milestones).toHaveLength(6);
+    expect(selectGoal.body.roadmap.milestones[1].skills).toContain('React');
+    expect(selectGoal.body.roadmap.milestones[1].tasks.length).toBeGreaterThanOrEqual(3);
+
+    // Scenario B: Learn & Upskill -> career-relevant React course completion syncs skill & roadmap task
+    const learnRes = await request(app)
+      .get('/api/learn')
+      .set('Authorization', `Bearer ${token}`);
+    expect(learnRes.status).toBe(200);
+    expect(learnRes.body.courses.some((c: { course_id: string }) => c.course_id === 'react-official-learn')).toBe(true);
+    expect(learnRes.body.skillBreakdown.length).toBeGreaterThanOrEqual(6);
+
+    const completeCourse = await request(app)
+      .post('/api/learn/complete')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ course_id: 'react-official-learn' });
+    expect(completeCourse.status).toBe(200);
+    expect(completeCourse.body.learningProgress.completed_course_ids).toContain('react-official-learn');
+    const reactTask = completeCourse.body.roadmap.milestones[1].tasks.find(
+      (t: { linked_course_id?: string }) => t.linked_course_id === 'react-official-learn'
+    );
+    expect(reactTask?.status).toBe('completed');
+
+    // Scenario C: Build & Showcase -> enforce completion criteria, then verify GitHub deliverable unlocks achievement
+    const buildRes = await request(app)
+      .get('/api/build')
+      .set('Authorization', `Bearer ${token}`);
+    const fsProject = buildRes.body.projects.find((p: { career_match: boolean }) => p.career_match);
+    expect(fsProject).toBeTruthy();
+
+    const prematureComplete = await request(app)
+      .post('/api/build/progress')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ project_id: fsProject.project_id, status: 'completed' });
+    expect(prematureComplete.status).toBe(400);
+
+    const validComplete = await request(app)
+      .post('/api/build/progress')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        project_id: fsProject.project_id,
+        status: 'completed',
+        github_repo_url: 'https://github.com/fullstack-student/portfolio',
+        live_url: 'https://fullstack-student.onrender.com',
+        completed_steps: [0, 1, 2],
+      });
+    expect(validComplete.status).toBe(200);
+
+    // Scenario D: Professional Identity -> connected guidance + toggle presentation checklist
+    const identityRes = await request(app)
+      .get('/api/identity')
+      .set('Authorization', `Bearer ${token}`);
+    expect(identityRes.status).toBe(200);
+    expect(identityRes.body.identityGuidance.completedProjects.length).toBeGreaterThanOrEqual(1);
+    expect(identityRes.body.identityGuidance.mockInterviewQuestions.length).toBeGreaterThanOrEqual(3);
+
+    const checklistToggle = await request(app)
+      .post('/api/identity/checklist')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ item_id: 'id-mock-interview' });
+    expect(checklistToggle.status).toBe(200);
+    expect(checklistToggle.body.identity_checklist).toContain('id-mock-interview');
+
+    // Scenario E: Opportunities & Internships/Jobs connected to Roadmap
+    const oppsRes = await request(app)
+      .get('/api/opportunities?status=open')
+      .set('Authorization', `Bearer ${token}`);
+    const openOpp = oppsRes.body.opportunities[0];
+    const oppConnect = await request(app)
+      .post('/api/opportunities/connect-roadmap')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ opportunity_id: openOpp.opportunity_id });
+    expect(oppConnect.status).toBe(201);
+
+    const jobsRes = await request(app)
+      .get('/api/jobs')
+      .set('Authorization', `Bearer ${token}`);
+    const matchedJob = jobsRes.body.jobs[0];
+    expect(matchedJob.why_it_matches).toBeTruthy();
+
+    const appCreate = await request(app)
+      .post('/api/jobs/applications')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        job_id: matchedJob.job_id,
+        role: matchedJob.role,
+        company: matchedJob.company,
+        status: 'Applied',
+        notes: 'Submitted via company portal',
+        deadline: new Date().toISOString().slice(0, 10),
+      });
+    expect(appCreate.status).toBe(201);
+    const createdAppId = appCreate.body.applications[0].application_id as string;
+
+    const prepConnect = await request(app)
+      .post(`/api/jobs/applications/${createdAppId}/connect-prep`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(prepConnect.status).toBe(201);
+
+    // Scenario G: Deadline Alerts (due today, upcoming, overdue) + Reschedule Confirmation preserving original_due_date
+    const ms0 = selectGoal.body.roadmap.milestones[0];
+    const task0 = ms0.tasks[0];
+
+    // Reject reschedule without explicit confirmation
+    const unconfirmedResched = await request(app)
+      .patch('/api/roadmap')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ milestoneId: ms0.id, taskId: task0.id, rescheduleDueDate: '2025-01-15' });
+    expect(unconfirmedResched.status).toBe(400);
+
+    // Move task0 into overdue state to verify overdue & delay alerts
+    const pastDate = '2024-02-01';
+    const confirmedOverdue = await request(app)
+      .patch('/api/roadmap')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        milestoneId: ms0.id,
+        taskId: task0.id,
+        rescheduleDueDate: pastDate,
+        confirmReschedule: true,
+      });
+    expect(confirmedOverdue.status).toBe(200);
+    const updatedTask0 = confirmedOverdue.body.roadmap.milestones[0].tasks[0];
+    expect(updatedTask0.due_date).toBe(pastDate);
+    expect(updatedTask0.original_due_date).toBeTruthy();
+
+    // Also add an upcoming (+1 day) and due-today task
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    await request(app)
+      .patch('/api/roadmap')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        milestoneId: ms0.id,
+        taskId: ms0.tasks[1].id,
+        rescheduleDueDate: tomorrow,
+        confirmReschedule: true,
+      });
+    await request(app)
+      .patch('/api/roadmap')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        milestoneId: ms0.id,
+        taskId: ms0.tasks[2].id,
+        rescheduleDueDate: todayIso,
+        confirmReschedule: true,
+      });
+
+    const alertsRes = await request(app)
+      .get('/api/workspace/alerts')
+      .set('Authorization', `Bearer ${token}`);
+    expect(alertsRes.status).toBe(200);
+    const kinds = alertsRes.body.alerts.map((a: { kind: string }) => a.kind);
+    expect(kinds).toContain('overdue');
+    expect(kinds).toContain('due_today');
+    expect(kinds).toContain('application_deadline');
+    expect(kinds).toContain('upcoming_deadline');
+
+    const weeklyReview = await request(app)
+      .post('/api/learn/weekly-review')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ confirmShift: false });
+    expect(weeklyReview.status).toBe(200);
+    expect(weeklyReview.body.review.delayed_count).toBeGreaterThanOrEqual(1);
+
+    // Scenario F: AI Agent reads real student milestones, missing skills, deadlines & delays
+    const agentRes = await request(app)
+      .post('/api/agent/chat')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        message: 'What deadlines are approaching and why am I falling behind?',
+        context: { activeModule: 'roadmap' },
+      });
+    expect(agentRes.status).toBe(200);
+    expect(agentRes.body.reply.content).toMatch(/overdue|falling behind|deadline/i);
+
+    // Scenario H: Logout / re-login persistence + Overview centralized summary & achievements
+    const relogin = await request(app).post('/api/auth/login').send({ email, password });
+    expect(relogin.status).toBe(200);
+    const ov = await request(app)
+      .get('/api/workspace/overview')
+      .set('Authorization', `Bearer ${relogin.body.token}`);
+    expect(ov.status).toBe(200);
+    expect(ov.body.summary.overall_readiness_pct).toBeGreaterThan(0);
+    expect(ov.body.summary.projects_completed_count).toBe(1);
+    expect(ov.body.summary.achievements.some((a: { id: string; earned: boolean }) => a.id === 'ach-build' && a.earned)).toBe(true);
+    expect(ov.body.summary.applications_submitted_count).toBe(1);
+  });
 });

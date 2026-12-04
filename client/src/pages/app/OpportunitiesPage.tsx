@@ -1,18 +1,26 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Bookmark, Bot, CalendarDays, ExternalLink } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Bookmark, Bot, CalendarDays, ExternalLink, Map } from 'lucide-react';
 import { apiFetch } from '../../services/api';
 import { useAgent, useAgentModule } from '../../context/AgentContext';
 import { Badge, Button, Input, PageHeader, Panel, Select } from '../../components/ui/Primitives';
 import { ErrorBanner, LoadingSkeleton, RecordProvenanceBadge } from '../../components/ui/States';
 import type { OpportunityRecord } from '@shared/types';
 
+interface MatchedOpportunity extends OpportunityRecord {
+  match_reasons?: string[];
+  days_until_deadline?: number;
+  connected_to_roadmap?: boolean;
+}
+
 export function OpportunitiesPage() {
   const { openDrawer } = useAgent();
-  const [opportunities, setOpportunities] = useState<OpportunityRecord[]>([]);
+  const [opportunities, setOpportunities] = useState<MatchedOpportunity[]>([]);
   const [savedIds, setSavedIds] = useState<string[]>([]);
-  const [selected, setSelected] = useState<OpportunityRecord | null>(null);
+  const [selected, setSelected] = useState<MatchedOpportunity | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
 
   const [typeFilter, setTypeFilter] = useState('all');
   const [modeFilter, setModeFilter] = useState('all');
@@ -59,6 +67,30 @@ export function OpportunitiesPage() {
       body: JSON.stringify({ opportunity_id: oppId }),
     });
     setSavedIds(res.savedOpportunityIds);
+    setFeedback(
+      res.savedOpportunityIds.includes(oppId)
+        ? 'Opportunity bookmarked — deadline reminder active in your Alerts panel.'
+        : 'Removed opportunity bookmark.'
+    );
+  };
+
+  const handleConnectRoadmap = async (opp: MatchedOpportunity) => {
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiFetch('/api/opportunities/connect-roadmap', {
+        method: 'POST',
+        body: JSON.stringify({ opportunity_id: opp.opportunity_id }),
+      });
+      setOpportunities((prev) =>
+        prev.map((o) =>
+          o.opportunity_id === opp.opportunity_id ? { ...o, connected_to_roadmap: true } : o
+        )
+      );
+      setFeedback(`Added "${opp.name}" prep task & deadline (${opp.deadline}) to your Career Roadmap.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to connect opportunity to roadmap');
+    }
   };
 
   return (
@@ -121,6 +153,11 @@ export function OpportunitiesPage() {
 
       {loading && <LoadingSkeleton rows={4} />}
       {error && <ErrorBanner message={error} onRetry={load} />}
+      {feedback && (
+        <div role="status" className="p-3 rounded-md bg-[#E8F0EB] border border-[#C9DBD1] text-xs text-[#23473D]">
+          {feedback}
+        </div>
+      )}
 
       {!loading && !error && (
         <div className="space-y-4">
@@ -149,10 +186,21 @@ export function OpportunitiesPage() {
                   </div>
 
                   <div className="flex items-center gap-1.5 text-xs font-medium text-[#172C43]">
-                    <CalendarDays className="w-4 h-4 text-[#527C70]" />
-                    <span>Deadline: {opp.deadline}</span>
+                    <CalendarDays className="w-4 h-4 text-[#527C70]" aria-hidden="true" />
+                    <span>
+                      Deadline: {opp.deadline}
+                      {opp.status === 'open' && typeof opp.days_until_deadline === 'number' && opp.days_until_deadline >= 0
+                        ? ` (${opp.days_until_deadline}d left)`
+                        : ''}
+                    </span>
                   </div>
                 </div>
+
+                {opp.match_reasons && opp.match_reasons.length > 0 && (
+                  <p className="text-[11px] text-[#23473D] bg-[#E8F0EB] px-2.5 py-1 rounded">
+                    Match basis: {opp.match_reasons.join(' · ')}
+                  </p>
+                )}
 
                 <p className="text-xs text-[#263F58] leading-relaxed">{opp.description}</p>
 
@@ -184,34 +232,71 @@ export function OpportunitiesPage() {
                           kind: 'opportunity',
                           id: opp.opportunity_id,
                           title: opp.name,
+                          summary: `${opp.organisation} · Deadline ${opp.deadline} (${opp.status})`,
+                          data: {
+                            organisation: opp.organisation,
+                            deadline: opp.deadline,
+                            status: opp.status,
+                            eligibility: opp.eligibility,
+                            required_skills: opp.required_skills,
+                            official_url: opp.record_type === 'sample_demo' ? undefined : opp.official_url,
+                            record_type: opp.record_type,
+                          },
                         });
                       }}
                     >
                       <Bot className="w-3.5 h-3.5" />
-                      Ask Agent
+                      Analyse with Agent
                     </Button>
-                    <Button
-                      size="sm"
-                      variant={isSaved ? 'secondary' : 'outline'}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleToggleSave(opp.opportunity_id);
-                      }}
-                    >
-                      <Bookmark className="w-3.5 h-3.5" />
-                      {isSaved ? 'Bookmarked' : 'Bookmark'}
-                    </Button>
-                    <a
-                      href={opp.official_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <Button size="sm" variant="primary">
-                        Official Link
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </Button>
-                    </a>
+                    {opp.record_type !== 'sample_demo' ? (
+                      <>
+                        <Button
+                          size="sm"
+                          variant={isSaved ? 'secondary' : 'outline'}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleToggleSave(opp.opportunity_id);
+                          }}
+                        >
+                          <Bookmark className="w-3.5 h-3.5" aria-hidden="true" />
+                          {isSaved ? 'Bookmarked' : 'Bookmark'}
+                        </Button>
+                        {opp.connected_to_roadmap ? (
+                          <Link
+                            to="/app/roadmap"
+                            onClick={(e) => e.stopPropagation()}
+                            className="text-xs font-medium text-[#23473D] underline px-2"
+                          >
+                            In Roadmap →
+                          </Link>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleConnectRoadmap(opp);
+                            }}
+                          >
+                            <Map className="w-3.5 h-3.5" aria-hidden="true" />
+                            Add to Roadmap
+                          </Button>
+                        )}
+                        <a
+                          href={opp.official_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <Button size="sm" variant="primary">
+                            Apply Externally
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </Button>
+                        </a>
+                      </>
+                    ) : (
+                      <Badge tone="amber">Sample Fixture — External Apply Disabled</Badge>
+                    )}
                   </div>
                 </div>
               </Panel>

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth.js';
+import { computeCentralizedProgress, computeDeadlineAlerts } from '../services/progressEngine.js';
 import { store } from '../services/store.js';
 
 export const workspaceRouter = Router();
@@ -24,6 +25,17 @@ const profilePatchSchema = z.object({
   aspirations: z.string().max(600).optional(),
   github_url: z.string().max(250).optional(),
   linkedin_url: z.string().max(250).optional(),
+  weekly_study_hours: z.number().min(2).max(60).optional(),
+  learning_pace: z.enum(['steady', 'balanced', 'intensive']).optional(),
+  timezone: z.string().max(80).optional(),
+  reminder_preferences: z
+    .object({
+      upcoming_deadlines: z.boolean(),
+      overdue_alerts: z.boolean(),
+      weekly_digest: z.boolean(),
+    })
+    .optional(),
+  identity_checklist: z.array(z.string()).optional(),
 });
 
 workspaceRouter.get('/overview', async (req: AuthenticatedRequest, res) => {
@@ -76,6 +88,8 @@ workspaceRouter.get('/overview', async (req: AuthenticatedRequest, res) => {
     };
   }
 
+  const summary = computeCentralizedProgress(bundle, catalog);
+
   res.json({
     profile: bundle.profile,
     targetCareer,
@@ -83,13 +97,48 @@ workspaceRouter.get('/overview', async (req: AuthenticatedRequest, res) => {
     roadmap: bundle.roadmap,
     learningProgress: bundle.learningProgress,
     projectProgress: bundle.projectProgress,
-    skillsCompleted,
-    skillsRemaining,
+    skillsCompleted: targetCareer ? summary.skills_completed : skillsCompleted,
+    skillsRemaining: targetCareer ? summary.skills_remaining : skillsRemaining,
     savedOpportunities,
     applications: bundle.applications,
     resumesCount: bundle.resumes.length,
     recommendedNextAction,
+    summary,
   });
+});
+
+workspaceRouter.get('/alerts', async (req: AuthenticatedRequest, res) => {
+  const user = req.authUser!;
+  const [bundle, catalog] = await Promise.all([
+    store.getUserBundle(user.uid, user.email, user.display_name),
+    store.getCatalog(),
+  ]);
+  const alerts = computeDeadlineAlerts(bundle, catalog);
+  res.json({
+    alerts,
+    unreadCount: alerts.filter((a) => !a.read).length,
+    reminderPreferences: bundle.profile.reminder_preferences || {
+      upcoming_deadlines: true,
+      overdue_alerts: true,
+      weekly_digest: true,
+    },
+  });
+});
+
+workspaceRouter.post('/alerts/read', async (req: AuthenticatedRequest, res) => {
+  const user = req.authUser!;
+  const alertIds = Array.isArray(req.body?.alertIds)
+    ? req.body.alertIds.map((x: unknown) => String(x))
+    : typeof req.body?.alertId === 'string'
+    ? [req.body.alertId]
+    : [];
+  const bundle = await store.getUserBundle(user.uid, user.email, user.display_name);
+  const existing = new Set(bundle.learningProgress.read_alert_ids || []);
+  for (const id of alertIds) existing.add(id);
+  const updated = await store.updateLearningProgress(user.uid, {
+    read_alert_ids: Array.from(existing).slice(-100),
+  });
+  res.json({ read_alert_ids: updated.read_alert_ids || [] });
 });
 
 workspaceRouter.get('/profile', async (req: AuthenticatedRequest, res) => {

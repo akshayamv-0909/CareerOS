@@ -6,6 +6,7 @@ export interface ProvenanceMetadata {
   source_url: string;
   verification_status: VerificationStatus;
   record_type: RecordType;
+  verified_at?: string;
   created_at: string;
   last_updated: string;
 }
@@ -103,6 +104,16 @@ export interface JobRecord extends ProvenanceMetadata {
   related_careers: string[];
 }
 
+export type LearningPace = 'steady' | 'balanced' | 'intensive';
+export type TaskPriority = 'high' | 'medium' | 'low';
+export type TaskStatus = 'pending' | 'in_progress' | 'completed';
+
+export interface ReminderPreferences {
+  upcoming_deadlines: boolean;
+  overdue_alerts: boolean;
+  weekly_digest: boolean;
+}
+
 export interface StudentProfile {
   uid: string;
   email: string;
@@ -122,6 +133,11 @@ export interface StudentProfile {
   aspirations: string;
   github_url: string;
   linkedin_url: string;
+  weekly_study_hours?: number;
+  learning_pace?: LearningPace;
+  timezone?: string;
+  reminder_preferences?: ReminderPreferences;
+  identity_checklist?: string[];
   is_demo?: boolean;
   updated_at: string;
 }
@@ -154,11 +170,36 @@ export interface AssessmentRecord {
     work_preference: string;
     career_clarity: 'undecided' | 'exploring' | 'focused';
     aspirations: string;
+    weekly_study_hours?: number;
+    learning_pace?: LearningPace;
   };
   top_recommendations: CareerRecommendation[];
   alternative_recommendations: CareerRecommendation[];
   saved_career_ids: string[];
   created_at: string;
+}
+
+export interface RoadmapTask {
+  id: string;
+  title: string;
+  cadence: 'weekly' | 'daily';
+  what_to_do: string;
+  why_it_matters: string;
+  completion_criteria: string;
+  requires_evidence?: boolean;
+  evidence_note?: string;
+  evidence_url?: string;
+  status: TaskStatus;
+  priority: TaskPriority;
+  start_date: string;
+  due_date: string;
+  original_due_date?: string;
+  reminder_enabled?: boolean;
+  linked_course_id?: string;
+  linked_project_id?: string;
+  linked_opportunity_id?: string;
+  linked_job_id?: string;
+  completed_at?: string;
 }
 
 export interface RoadmapMilestone {
@@ -171,6 +212,21 @@ export interface RoadmapMilestone {
   suggested_project_ids: string[];
   completed: boolean;
   completed_at?: string;
+  phase_number?: number;
+  status?: 'not_started' | 'in_progress' | 'completed';
+  learning_objectives?: string[];
+  practical_assignments?: string[];
+  expected_deliverables?: string[];
+  estimated_duration?: string;
+  start_date?: string;
+  due_date?: string;
+  original_due_date?: string;
+  priority?: TaskPriority;
+  dependencies?: string[];
+  completion_criteria?: string;
+  reminder_enabled?: boolean;
+  tasks?: RoadmapTask[];
+  achievement_title?: string;
 }
 
 export interface RoadmapRecord {
@@ -181,7 +237,19 @@ export interface RoadmapRecord {
   short_term_goals: string[];
   long_term_goals: string[];
   milestones: RoadmapMilestone[];
+  learning_pace?: LearningPace;
+  weekly_study_hours?: number;
+  generated_at?: string;
   updated_at: string;
+}
+
+export interface WeeklyReviewSummary {
+  reviewed_at: string;
+  completed_count: number;
+  incomplete_count: number;
+  delayed_count: number;
+  summary: string;
+  schedule_impact: string;
 }
 
 export interface LearningProgress {
@@ -189,14 +257,26 @@ export interface LearningProgress {
   enrolled_course_ids: string[];
   completed_course_ids: string[];
   daily_goal_minutes: number;
-  weekly_plan_items: { id: string; title: string; skill: string; done: boolean }[];
+  weekly_plan_items: {
+    id: string;
+    title: string;
+    skill: string;
+    done: boolean;
+    due_date?: string;
+    milestone_id?: string;
+  }[];
   activity_log: { id: string; action: string; timestamp: string }[];
+  read_alert_ids?: string[];
+  last_weekly_review?: WeeklyReviewSummary;
 }
 
 export interface ProjectProgressItem {
   project_id: string;
   status: 'saved' | 'in_progress' | 'completed';
   github_repo_url?: string;
+  live_url?: string;
+  completed_steps?: number[];
+  related_milestone_id?: string;
   notes?: string;
   updated_at: string;
 }
@@ -217,6 +297,8 @@ export interface ApplicationRecord {
   company: string;
   status: ApplicationStatus;
   notes: string;
+  deadline?: string;
+  prep_milestone_added?: boolean;
   updated_at: string;
 }
 
@@ -300,9 +382,74 @@ export interface ImportValidationReport {
   imported_at: string;
 }
 
+export interface SkillGapDetail {
+  skill: string;
+  current_proficiency: number;
+  required_proficiency: number;
+  gap_pct: number;
+  status: 'mastered' | 'in_progress' | 'missing';
+}
+
+export interface CareerAlert {
+  id: string;
+  kind: 'due_today' | 'overdue' | 'upcoming_deadline' | 'achievement' | 'weekly_plan' | 'delay' | 'opportunity_deadline' | 'application_deadline';
+  severity: 'info' | 'warning' | 'danger' | 'success';
+  title: string;
+  message: string;
+  module: AgentModuleName;
+  route: string;
+  target_id?: string;
+  due_date?: string;
+  read: boolean;
+  created_at: string;
+}
+
+export interface CareerAchievement {
+  id: string;
+  title: string;
+  description: string;
+  module: AgentModuleName;
+  earned: boolean;
+  earned_at?: string;
+  criteria: string;
+}
+
+export interface WeeklyActionPlan {
+  weekly_objective: string;
+  weekly_study_hours: number;
+  priority_skills: string[];
+  daily_actions: { id: string; title: string; skill: string; done: boolean; due_date?: string }[];
+  recommended_resources: { course_id: string; course_name: string; provider: string; resource_url: string }[];
+  project_task: { project_id: string; title: string; status: string } | null;
+  expected_achievements: string[];
+  completion_deadline: string;
+  delayed_tasks_count: number;
+  last_review?: WeeklyReviewSummary;
+}
+
+export interface CentralizedCareerSummary {
+  overall_readiness_pct: number;
+  skills_completed: string[];
+  skills_remaining: string[];
+  skill_breakdown: SkillGapDetail[];
+  courses_completed_count: number;
+  projects_completed_count: number;
+  milestones_completed: number;
+  milestones_total: number;
+  upcoming_deadlines_count: number;
+  overdue_count: number;
+  opportunities_saved_count: number;
+  applications_submitted_count: number;
+  achievements: CareerAchievement[];
+  alerts: CareerAlert[];
+  weekly_plan: WeeklyActionPlan;
+}
+
 export interface ServiceStatus {
   firebaseConfigured: boolean;
   geminiConfigured: boolean;
+  geminiOperational?: boolean;
+  geminiError?: string | null;
   mode: 'live' | 'demo';
   geminiModel: string;
   firebaseProjectId?: string | null;

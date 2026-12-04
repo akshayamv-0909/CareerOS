@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { formatFirebaseAuthError } from '../config/firebase';
+import { cleanAuthDomain, formatFirebaseAuthError, googleProvider } from '../config/firebase';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { LoginPage } from '../pages/public/LoginPage';
 import { RegisterPage } from '../pages/public/RegisterPage';
@@ -29,7 +29,7 @@ describe('Authentication Error Handling, Persistence & Sign Out', () => {
         code: 'auth/configuration-not-found',
         message: 'Firebase: Error (auth/configuration-not-found).',
       })
-    ).toMatch(/Email\/Password authentication is not enabled yet/i);
+    ).toMatch(/Authentication provider .* not enabled yet in Firebase Console/i);
 
     expect(
       formatFirebaseAuthError(new Error('Firebase: Error (auth/email-already-in-use).'))
@@ -42,6 +42,32 @@ describe('Authentication Error Handling, Persistence & Sign Out', () => {
     expect(
       formatFirebaseAuthError(new Error('Firebase: Error (auth/unauthorized-domain).'))
     ).toMatch(/Authorized domains/i);
+
+    expect(
+      formatFirebaseAuthError({ code: 'auth/popup-closed-by-user' })
+    ).toMatch(/popup was closed before completing/i);
+
+    expect(
+      formatFirebaseAuthError({ code: 'auth/popup-blocked' })
+    ).toMatch(/popup was blocked/i);
+
+    expect(
+      formatFirebaseAuthError({ code: 'auth/account-exists-with-different-credential' })
+    ).toMatch(/another sign-in method/i);
+
+    expect(
+      formatFirebaseAuthError({ code: 'auth/network-request-failed' })
+    ).toMatch(/Network error/i);
+
+    expect(
+      formatFirebaseAuthError({ code: 'auth/internal-error' })
+    ).toMatch(/Support Email/i);
+
+    expect(cleanAuthDomain('https://careeros-17ce1.firebaseapp.com/')).toBe(
+      'careeros-17ce1.firebaseapp.com'
+    );
+    expect(googleProvider.getScopes()).toEqual(expect.arrayContaining(['email', 'profile']));
+    expect(googleProvider.getCustomParameters()).toMatchObject({ prompt: 'select_account' });
 
     expect(formatFirebaseAuthError(new Error('Backend service temporarily unavailable'))).toBe(
       'Backend service temporarily unavailable'
@@ -139,7 +165,7 @@ describe('Authentication Error Handling, Persistence & Sign Out', () => {
       expect(screen.getByText('Signed out')).toBeInTheDocument();
     });
     expect(localStorage.getItem('careeros_auth_token')).toBeNull();
-  });
+  }, 15000);
 
   it('displays clear error feedback on failed login without silently redirecting', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {

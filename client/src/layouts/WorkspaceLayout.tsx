@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import {
+  Bell,
   BookOpen,
   Bot,
   Briefcase,
@@ -16,9 +17,10 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
+import { apiFetch } from '../services/api';
 import { Badge, Button } from '../components/ui/Primitives';
 import { ServiceStatusNotice } from '../components/ui/States';
-import type { AgentContextPayload, ServiceStatus } from '@shared/types';
+import type { AgentContextPayload, CareerAlert, ServiceStatus } from '@shared/types';
 
 const NAV_GROUPS = [
   {
@@ -72,15 +74,50 @@ export function WorkspaceLayout({
   onSignOut?: () => void;
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [alerts, setAlerts] = useState<CareerAlert[]>([]);
+
+  const loadAlerts = useCallback(async () => {
+    try {
+      const res = await apiFetch<{ alerts?: CareerAlert[] }>('/api/workspace/alerts');
+      if (Array.isArray(res?.alerts)) {
+        setAlerts(res.alerts);
+      }
+    } catch {
+      // ignore alert polling errors gracefully
+    }
+  }, []);
 
   useEffect(() => {
-    if (!sidebarOpen) return;
+    loadAlerts();
+  }, [loadAlerts, agentContext?.activeModule]);
+
+  useEffect(() => {
+    if (!sidebarOpen && !alertsOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSidebarOpen(false);
+      if (e.key === 'Escape') {
+        setSidebarOpen(false);
+        setAlertsOpen(false);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [sidebarOpen]);
+  }, [sidebarOpen, alertsOpen]);
+
+  const unreadAlerts = alerts.filter((a) => !a.read);
+
+  const handleMarkAllRead = async () => {
+    if (unreadAlerts.length === 0) return;
+    try {
+      await apiFetch('/api/workspace/alerts/read', {
+        method: 'POST',
+        body: JSON.stringify({ alertIds: unreadAlerts.map((a) => a.id) }),
+      });
+      setAlerts((prev) => prev.map((a) => ({ ...a, read: true })));
+    } catch {
+      // ignore
+    }
+  };
 
   const linkClass = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-2.5 px-3 py-1.5 rounded-md text-[13px] font-medium transition-colors ${
@@ -202,7 +239,80 @@ export function WorkspaceLayout({
             )}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 relative">
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label="Deadlines and Alerts"
+              aria-expanded={alertsOpen}
+              onClick={() => setAlertsOpen((v) => !v)}
+            >
+              <Bell className="w-4 h-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Alerts</span>
+              {unreadAlerts.length > 0 && (
+                <Badge tone="amber">{unreadAlerts.length}</Badge>
+              )}
+            </Button>
+
+            {alertsOpen && (
+              <div
+                role="region"
+                aria-label="Deadlines and Alerts"
+                className="absolute right-0 top-11 w-80 sm:w-96 bg-white border border-[#E1E5E2] rounded-lg shadow-lg p-3 z-30 space-y-2.5"
+              >
+                <div className="flex items-center justify-between border-b border-[#E1E5E2] pb-2">
+                  <p className="text-xs font-semibold text-[#172C43]">
+                    Deadlines & Progress Alerts ({unreadAlerts.length} unread)
+                  </p>
+                  {unreadAlerts.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleMarkAllRead}
+                      className="text-[11px] font-medium text-[#3E6358] hover:underline"
+                    >
+                      Mark all read
+                    </button>
+                  )}
+                </div>
+
+                {alerts.length === 0 ? (
+                  <p className="text-xs text-[#4A6075] py-2">
+                    No active deadline alerts right now.
+                  </p>
+                ) : (
+                  <ul className="space-y-2 max-h-72 overflow-y-auto text-xs">
+                    {alerts.slice(0, 8).map((a) => (
+                      <li
+                        key={a.id}
+                        className={`p-2 rounded border ${
+                          a.severity === 'danger'
+                            ? 'bg-[#FEF2F2] border-[#FECACA]'
+                            : a.severity === 'warning'
+                            ? 'bg-[#FEF7E6] border-[#E8C987]'
+                            : a.severity === 'success'
+                            ? 'bg-[#E8F0EB] border-[#C9DBD1]'
+                            : 'bg-[#F5F6F4] border-[#E1E5E2]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-[#172C43]">{a.title}</span>
+                          {!a.read && <Badge tone="amber">New</Badge>}
+                        </div>
+                        <p className="text-[#263F58] mt-0.5 leading-snug">{a.message}</p>
+                        <Link
+                          to={a.route}
+                          onClick={() => setAlertsOpen(false)}
+                          className="inline-block mt-1 text-[11px] font-medium text-[#3E6358] underline"
+                        >
+                          Open {a.module} →
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
             {onOpenDrawer && (
               <Button variant="secondary" size="sm" onClick={onOpenDrawer}>
                 <Bot className="w-4 h-4" aria-hidden="true" />

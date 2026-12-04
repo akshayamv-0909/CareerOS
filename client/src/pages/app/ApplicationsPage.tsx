@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ClipboardCheck, Trash2 } from 'lucide-react';
+import { ClipboardCheck, Map, Trash2 } from 'lucide-react';
 import { apiFetch } from '../../services/api';
 import { useAgentModule } from '../../context/AgentContext';
 import { Badge, Button, buttonClasses, PageHeader, Panel } from '../../components/ui/Primitives';
@@ -21,6 +21,7 @@ export function ApplicationsPage() {
   const [applications, setApplications] = useState<ApplicationRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -41,7 +42,7 @@ export function ApplicationsPage() {
 
   const handleUpdate = async (
     applicationId: string,
-    patch: { status?: ApplicationStatus; notes?: string }
+    patch: { status?: ApplicationStatus; notes?: string; deadline?: string }
   ) => {
     const res = await apiFetch<{ applications: ApplicationRecord[] }>(
       `/api/jobs/applications/${applicationId}`,
@@ -51,6 +52,21 @@ export function ApplicationsPage() {
       }
     );
     setApplications(res.applications);
+  };
+
+  const handleConnectPrep = async (app: ApplicationRecord) => {
+    setError(null);
+    setFeedback(null);
+    try {
+      const res = await apiFetch<{ applications: ApplicationRecord[] }>(
+        `/api/jobs/applications/${app.application_id}/connect-prep`,
+        { method: 'POST' }
+      );
+      setApplications(res.applications);
+      setFeedback(`Added interview preparation milestone task for "${app.role}" at ${app.company}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to connect prep task to roadmap');
+    }
   };
 
   const handleDelete = async (applicationId: string) => {
@@ -78,6 +94,11 @@ export function ApplicationsPage() {
       />
 
       {/* Status summary strip */}
+      {feedback && (
+        <div role="status" className="p-3 rounded-md bg-[#E8F0EB] border border-[#C9DBD1] text-xs text-[#23473D]">
+          {feedback}
+        </div>
+      )}
       <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
         {STATUSES.map((st) => {
           const count = applications.filter((a) => a.status === st).length;
@@ -140,6 +161,7 @@ export function ApplicationsPage() {
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <input
                   type="text"
+                  aria-label={`Notes for ${app.role}`}
                   defaultValue={app.notes}
                   onBlur={(e) => {
                     if (e.target.value !== app.notes) {
@@ -147,8 +169,29 @@ export function ApplicationsPage() {
                     }
                   }}
                   placeholder="Add preparation or interview notes..."
-                  className="flex-1 min-w-[220px] px-2.5 py-1.5 bg-[#F5F6F4] border border-[#E1E5E2] rounded text-xs text-[#172C43]"
+                  className="flex-1 min-w-[200px] px-2.5 py-1.5 bg-[#F5F6F4] border border-[#E1E5E2] rounded text-xs text-[#172C43]"
                 />
+                <input
+                  type="date"
+                  aria-label={`Deadline for ${app.role}`}
+                  defaultValue={app.deadline || ''}
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      void handleUpdate(app.application_id, { deadline: e.target.value });
+                    }
+                  }}
+                  className="px-2 py-1.5 bg-white border border-[#E1E5E2] rounded text-xs text-[#172C43]"
+                />
+                {app.prep_milestone_added ? (
+                  <Link to="/app/roadmap" className="text-[11px] font-medium text-[#23473D] underline">
+                    Prep in Roadmap →
+                  </Link>
+                ) : (
+                  <Button size="sm" variant="outline" onClick={() => handleConnectPrep(app)}>
+                    <Map className="w-3.5 h-3.5" aria-hidden="true" />
+                    Connect Interview Prep
+                  </Button>
+                )}
                 <span className="text-[11px] text-[#7A8C9E]">
                   Updated {new Date(app.updated_at).toLocaleDateString()}
                 </span>

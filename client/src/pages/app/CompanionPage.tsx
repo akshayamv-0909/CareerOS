@@ -63,9 +63,11 @@ export function CompanionPage() {
         description="One central assistant connected to your student profile, datasets, and all 11 specialized backend tools across Discover, Career Development, and Career Launch."
         actions={
           <div className="flex items-center gap-2">
-            <Badge tone={status?.geminiConfigured ? 'sage' : 'amber'}>
-              {status?.geminiConfigured
-                ? `Gemini API (${status.geminiModel})`
+            <Badge tone={status?.geminiOperational ? 'sage' : 'amber'}>
+              {status?.geminiOperational
+                ? `Gemini API Verified (${status.geminiModel})`
+                : status?.geminiConfigured
+                ? `Gemini Fallback Active (${status.geminiError || 'Check Key/Quota'})`
                 : 'Demo Tool Router (Gemini Key Unset)'}
             </Badge>
             <Button size="sm" variant="outline" onClick={clearHistory}>
@@ -209,9 +211,10 @@ export function CompanionPage() {
           <Panel className="space-y-2">
             <h2 className="text-sm font-semibold text-[#172C43]">Quick Prompts</h2>
             {[
-              'Analyse my skill gap for my target career and suggest a course.',
-              'Which open opportunities match my skills?',
-              'Compare available internships against my profile.',
+              'What should I do today based on my roadmap?',
+              'What deadlines are approaching and am I falling behind?',
+              'Which skills am I missing and which course should I complete next?',
+              'Which internships match my current profile?',
               'Generate a 3-task weekly career plan for me.',
             ].map((q) => (
               <button

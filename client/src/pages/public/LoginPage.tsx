@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Compass, UserCheck } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -8,7 +8,7 @@ import { ErrorBanner } from '../../components/ui/States';
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const { loginWithEmail, loginWithGoogle, enterDemoMode, status } = useAuth();
+  const { user, loading, authError, clearAuthError, loginWithEmail, loginWithGoogle, enterDemoMode, status } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -16,9 +16,16 @@ export function LoginPage() {
 
   const serverMismatch = Boolean(isClientFirebaseConfigured && status && !status.firebaseConfigured);
 
+  useEffect(() => {
+    if (!loading && user) {
+      navigate('/app/overview', { replace: true });
+    }
+  }, [loading, user, navigate]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    clearAuthError();
     setSubmitting(true);
     try {
       await loginWithEmail(email, password);
@@ -32,6 +39,7 @@ export function LoginPage() {
 
   const handleDemo = async (variant: 'populated' | 'fresh') => {
     setError(null);
+    clearAuthError();
     setSubmitting(true);
     try {
       await enterDemoMode(variant);
@@ -45,6 +53,7 @@ export function LoginPage() {
 
   const handleGoogle = async () => {
     setError(null);
+    clearAuthError();
     setSubmitting(true);
     try {
       await loginWithGoogle();
@@ -55,6 +64,8 @@ export function LoginPage() {
       setSubmitting(false);
     }
   };
+
+  const visibleError = error || authError;
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-12 grid md:grid-cols-12 gap-6 items-start">
@@ -85,7 +96,7 @@ export function LoginPage() {
           </div>
         )}
 
-        {error && <ErrorBanner message={error} />}
+        {visibleError && <ErrorBanner message={visibleError} />}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <Input

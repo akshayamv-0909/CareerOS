@@ -85,7 +85,31 @@ export function ServiceStatusNotice({
   compact?: boolean;
 }) {
   if (!status) return null;
-  if (status.firebaseConfigured && status.geminiConfigured) return null;
+  if (status.firebaseConfigured && status.geminiConfigured && status.geminiOperational !== false) {
+    return null;
+  }
+
+  if (status.firebaseConfigured && status.geminiConfigured && status.geminiOperational === false) {
+    return (
+      <div
+        role="status"
+        className={
+          compact
+            ? 'flex flex-col gap-1 pt-1.5 border-t border-[#E1E5E2] text-[11px] text-[#3E5266]'
+            : 'flex flex-wrap items-center gap-2 text-xs text-[#3E5266]'
+        }
+      >
+        <Badge tone="amber" className="self-start">
+          <Info className="w-3 h-3" aria-hidden="true" />
+          Gemini Fallback
+        </Badge>
+        <span className="leading-snug">
+          Gemini API key is configured, but live verification failed (
+          {status.geminiError || 'deterministic fallback router active'}).
+        </span>
+      </div>
+    );
+  }
 
   const missing: string[] = [];
   if (!status.firebaseConfigured) missing.push('Firebase Firestore/Auth');
@@ -115,6 +139,7 @@ export function ServiceStatusNotice({
 export function RecordProvenanceBadge({ record }: { record: ProvenanceMetadata }) {
   const isVerified =
     record.record_type === 'verified_live' && record.verification_status === 'verified';
+  const isUnverified = record.verification_status === 'unverified';
 
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs text-[#3E5266]">
@@ -122,6 +147,11 @@ export function RecordProvenanceBadge({ record }: { record: ProvenanceMetadata }
         <Badge tone="sage">
           <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
           Verified Record
+        </Badge>
+      ) : isUnverified ? (
+        <Badge tone="amber">
+          <ShieldAlert className="w-3 h-3" aria-hidden="true" />
+          Unverified Listing
         </Badge>
       ) : (
         <Badge tone="amber">
@@ -138,9 +168,13 @@ export function RecordProvenanceBadge({ record }: { record: ProvenanceMetadata }
         Source: {record.source}
         <ExternalLink className="w-3 h-3" aria-hidden="true" />
       </a>
-      <span className="text-[#526577]">
-        Updated {new Date(record.last_updated).toLocaleDateString()}
-      </span>
+      {record.verified_at ? (
+        <span className="text-[#526577]">Verified {record.verified_at}</span>
+      ) : (
+        <span className="text-[#526577]">
+          Updated {new Date(record.last_updated).toLocaleDateString()}
+        </span>
+      )}
     </div>
   );
 }

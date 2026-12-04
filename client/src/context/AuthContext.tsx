@@ -1,13 +1,22 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
+  getRedirectResult,
   onIdTokenChanged,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut as firebaseSignOut,
   updateProfile as firebaseUpdateProfile,
 } from 'firebase/auth';
-import { auth, formatFirebaseAuthError, googleProvider, isClientFirebaseConfigured } from '../config/firebase';
+import {
+  auth,
+  formatFirebaseAuthError,
+  googleProvider,
+  isClientFirebaseConfigured,
+  isPopupBlockedOrUnsupportedError,
+  shouldPreferRedirectAuth,
+} from '../config/firebase';
 import {
   apiFetch,
   getStoredDemoUid,
@@ -33,6 +42,8 @@ interface AuthContextValue {
   user: SessionUser | null;
   status: ServiceStatus | null;
   loading: boolean;
+  authError: string | null;
+  clearAuthError: () => void;
   loginWithEmail: (email: string, password: string) => Promise<void>;
   registerWithEmail: (email: string, password: string, displayName: string) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
@@ -48,7 +59,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [status, setStatus] = useState<ServiceStatus | null>(null);
   const [loading, setLoading] = useState(true);
+  const [authError, setAuthError] = useState<string | null>(null);
   const skipObserverRef = useRef(false);
+
+  const clearAuthError = useCallback(() => setAuthError(null), []);
 
   const loadStatus = useCallback(async () => {
     try {
@@ -98,25 +112,64 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     loadStatus();
-    if (isClientFirebaseConfigured && auth) {
-      const unsub = onIdTokenChanged(auth, async (fbUser) => {
+    if (!isClientFirebaseConfigured || !auth) {
+      restoreSession();
+      return;
+    }
+
+    const fbAuth = auth;
+    let active = true;
+    let unsub: (() => void) | undefined;
+
+    (async () => {
+      try {
+        const redirectResult = await getRedirectResult(fbAuth);
+        if (!active) return;
+        if (redirectResult?.user) {
+          skipObserverRef.current = true;
+          try {
+            const idToken = await redirectResult.user.getIdToken(true);
+            await verifySessionStrict(idToken);
+          } finally {
+            skipObserverRef.current = false;
+          }
+          if (active) setLoading(false);
+        }
+      } catch (err) {
+        if (active) {
+          setAuthError(formatFirebaseAuthError(err, 'Google sign-in failed'));
+        }
+      }
+
+      if (!active) return;
+      unsub = onIdTokenChanged(fbAuth, async (fbUser) => {
         if (skipObserverRef.current) return;
         if (fbUser) {
-          const idToken = await fbUser.getIdToken();
-          setStoredToken(idToken);
-          setStoredDemoUid(null);
-          await restoreSession(idToken);
+          try {
+            const idToken = await fbUser.getIdToken();
+            setStoredToken(idToken);
+            setStoredDemoUid(null);
+            await restoreSession(idToken);
+          } catch (err) {
+            if (active) {
+              setAuthError(formatFirebaseAuthError(err, 'Unable to verify Firebase session'));
+              setLoading(false);
+            }
+          }
         } else {
           await restoreSession();
         }
       });
-      return () => unsub();
-    } else {
-      restoreSession();
-    }
-  }, [loadStatus, restoreSession]);
+    })();
+
+    return () => {
+      active = false;
+      if (unsub) unsub();
+    };
+  }, [loadStatus, restoreSession, verifySessionStrict]);
 
   const loginWithEmail = async (email: string, password: string) => {
+    setAuthError(null);
     if (isClientFirebaseConfigured && auth) {
       skipObserverRef.current = true;
       try {
@@ -140,6 +193,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const registerWithEmail = async (email: string, password: string, displayName: string) => {
+    setAuthError(null);
     if (isClientFirebaseConfigured && auth) {
       skipObserverRef.current = true;
       try {
@@ -167,12 +221,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!isClientFirebaseConfigured || !auth) {
       throw new Error('Google Sign-In requires Firebase Web SDK configuration in .env.');
     }
+    setAuthError(null);
     skipObserverRef.current = true;
     try {
+      if (shouldPreferRedirectAuth()) {
+        await signInWithRedirect(auth, googleProvider);
+        return;
+      }
       const cred = await signInWithPopup(auth, googleProvider);
       const idToken = await cred.user.getIdToken();
       await verifySessionStrict(idToken);
     } catch (err) {
+      if (isPopupBlockedOrUnsupportedError(err)) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr) {
+          throw new Error(formatFirebaseAuthError(redirectErr, 'Google sign-in failed'));
+        }
+      }
       throw new Error(formatFirebaseAuthError(err, 'Google sign-in failed'));
     } finally {
       skipObserverRef.current = false;
@@ -180,6 +247,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const enterDemoMode = async (variant: 'populated' | 'fresh' = 'populated') => {
+    setAuthError(null);
     const uid = variant === 'populated' ? DEMO_POPULATED_UID : DEMO_FRESH_UID;
     setStoredToken(null);
     setStoredDemoUid(uid);
@@ -188,6 +256,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const resetDemoWorkspace = async (variant: 'populated' | 'fresh') => {
+    setAuthError(null);
     const uid = variant === 'populated' ? DEMO_POPULATED_UID : DEMO_FRESH_UID;
     setStoredToken(null);
     setStoredDemoUid(uid);
@@ -204,6 +273,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    setAuthError(null);
     if (isClientFirebaseConfigured && auth) {
       await firebaseSignOut(auth).catch(() => {});
     }
@@ -217,6 +287,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user,
       status,
       loading,
+      authError,
+      clearAuthError,
       loginWithEmail,
       registerWithEmail,
       loginWithGoogle,
@@ -225,7 +297,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       updateUserDisplayName,
       signOut,
     }),
-    [user, status, loading, updateUserDisplayName, signOut]
+    [user, status, loading, authError, clearAuthError, updateUserDisplayName, signOut]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

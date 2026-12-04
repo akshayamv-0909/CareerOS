@@ -22,6 +22,7 @@ import type {
   ApplicationRecord,
   AssessmentRecord,
   CareerRecord,
+  CentralizedCareerSummary,
   LearningProgress,
   OpportunityRecord,
   ProjectProgressItem,
@@ -46,6 +47,7 @@ interface OverviewResponse {
     description: string;
     route: string;
   };
+  summary?: CentralizedCareerSummary;
 }
 
 export function OverviewPage() {
@@ -108,12 +110,15 @@ export function OverviewPage() {
     savedOpportunities,
     applications,
     recommendedNextAction,
+    summary,
   } = data;
 
   const isFreshUser = !assessment && !targetCareer && profile.technical_skills.length === 0;
   const completedMilestones = roadmap ? roadmap.milestones.filter((m) => m.completed).length : 0;
   const totalMilestones = roadmap ? roadmap.milestones.length : 0;
   const nextMilestone = roadmap?.milestones.find((m) => !m.completed) || null;
+  const activeAlerts = summary?.alerts.slice(0, 3) || [];
+  const earnedAchievements = summary?.achievements.filter((a) => a.earned) || [];
 
   return (
     <div className="space-y-6">
@@ -209,12 +214,12 @@ export function OverviewPage() {
         </div>
       ) : (
         <>
-          {/* Recommended Next Action */}
-          <Panel className="bg-[#E8F0EB] border-[#C9DBD1]">
+          {/* Three Core CareerOS Questions + Action Card */}
+          <Panel className="bg-[#E8F0EB] border-[#C9DBD1] space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wider text-[#23473D]">
-                  Recommended Next Action
+                  Recommended Next Action · What Should I Do Next?
                 </p>
                 <h2 className="text-base font-semibold text-[#172C43] mt-1">
                   {recommendedNextAction.title}
@@ -229,7 +234,61 @@ export function OverviewPage() {
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </Link>
             </div>
+
+            {summary && (
+              <div className="grid sm:grid-cols-3 gap-2.5 pt-2 border-t border-[#C9DBD1] text-xs">
+                <div className="bg-white/80 rounded p-2.5 border border-[#C9DBD1]">
+                  <p className="font-semibold text-[#23473D]">Where am I currently?</p>
+                  <p className="text-[#172C43] mt-0.5">
+                    {summary.overall_readiness_pct}% career readiness · {earnedAchievements.length} achievement(s) earned
+                  </p>
+                </div>
+                <div className="bg-white/80 rounded p-2.5 border border-[#C9DBD1]">
+                  <p className="font-semibold text-[#23473D]">What must I achieve next?</p>
+                  <p className="text-[#172C43] mt-0.5">
+                    {nextMilestone ? `${nextMilestone.week}: ${nextMilestone.title}` : 'Select or advance next target goal'}
+                  </p>
+                </div>
+                <div className="bg-white/80 rounded p-2.5 border border-[#C9DBD1]">
+                  <p className="font-semibold text-[#23473D]">By when?</p>
+                  <p className="text-[#172C43] mt-0.5">
+                    {nextMilestone?.due_date
+                      ? `Target due ${nextMilestone.due_date} · ${summary.overdue_count} overdue`
+                      : `Weekly deadline ${summary.weekly_plan.completion_deadline}`}
+                  </p>
+                </div>
+              </div>
+            )}
           </Panel>
+
+          {activeAlerts.length > 0 && (
+            <Panel className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-[#172C43]">Upcoming Deadlines & Alerts</h2>
+                <Link to="/app/roadmap" className="text-xs font-medium text-[#527C70] hover:underline">
+                  Manage Schedule
+                </Link>
+              </div>
+              <div className="grid sm:grid-cols-3 gap-2.5 text-xs">
+                {activeAlerts.map((a) => (
+                  <Link
+                    key={a.id}
+                    to={a.route}
+                    className={`p-2.5 rounded border block ${
+                      a.severity === 'danger'
+                        ? 'bg-[#FEF2F2] border-[#FECACA]'
+                        : a.severity === 'warning'
+                        ? 'bg-[#FEF7E6] border-[#E8C987]'
+                        : 'bg-[#F5F6F4] border-[#E1E5E2]'
+                    }`}
+                  >
+                    <p className="font-semibold text-[#172C43]">{a.title}</p>
+                    <p className="text-[#263F58] mt-0.5">{a.message}</p>
+                  </Link>
+                ))}
+              </div>
+            </Panel>
+          )}
 
           {/* Real Persisted Progress Grid */}
           <div className="grid md:grid-cols-3 gap-4">

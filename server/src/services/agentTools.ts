@@ -1,14 +1,8 @@
 import crypto from 'crypto';
-import { Type, type FunctionDeclaration } from '@google/genai';
-import { env } from '../config/env.js';
+import { getActiveLLMProvider } from '../ai/llm.factory.js';
+import { runToolAugmentedChat } from '../ai/llm.service.js';
+import { CAREEROS_TOOL_REGISTRY, MUTATING_TOOL_NAMES } from '../ai/tool-registry.js';
 import { buildRoadmapForCareer } from './careerEngine.js';
-import {
-  generateContentWithModelFallback,
-  getGeminiClient,
-  recordGeminiFailure,
-  recordGeminiSuccess,
-  sanitizeGeminiError,
-} from './gemini.js';
 import { computeCentralizedProgress } from './progressEngine.js';
 import { isDemoUid, store } from './store.js';
 import type {
@@ -17,110 +11,12 @@ import type {
   AgentPendingAction,
 } from '../../../shared/types.js';
 
-export const AGENT_TOOL_DECLARATIONS: FunctionDeclaration[] = [
-  {
-    name: 'getStudentProfile',
-    description: 'Fetch the student profile, skills, interests, academic background, and target career.',
-  },
-  {
-    name: 'getCareerRequirements',
-    description: 'Retrieve structured career details, required skills, progression, and Indian context from the dataset.',
-    parameters: {
-      type: Type.OBJECT,
-      properties: {
-        career_id: { type: Type.STRING, description: 'Career ID or role name keyword' },
-      },
-    },
-  },
-  {
-    name: 'analyseSkillGap',
-    description: 'Compare the student existing skills against a career or target role and list matching vs missing skills.',
-    parameters: {
-      type: Type.OBJECT,
-      properties: {
-        career_id: { type: Type.STRING, description: 'Career ID or role name to analyse against' },
-      },
-    },
-  },
-  {
-    name: 'generateRoadmap',
-    description: 'Propose generating or regenerating the student career roadmap for a specified career_id. Requires student confirmation before saving.',
-    parameters: {
-      type: Type.OBJECT,
-      properties: {
-        career_id: { type: Type.STRING, description: 'Target career_id to generate a roadmap for' },
-      },
-      required: ['career_id'],
-    },
-  },
-  {
-    name: 'searchCourses',
-    description: 'Search verified learning resources and courses from the database by skill or difficulty.',
-    parameters: {
-      type: Type.OBJECT,
-      properties: {
-        skill: { type: Type.STRING, description: 'Skill name to filter courses by' },
-      },
-    },
-  },
-  {
-    name: 'recommendProjects',
-    description: 'Recommend guided portfolio projects from the dataset matched to student skills or career.',
-    parameters: {
-      type: Type.OBJECT,
-      properties: {
-        career_id: { type: Type.STRING, description: 'Optional career_id to prioritize projects for' },
-      },
-    },
-  },
-  {
-    name: 'searchOpportunities',
-    description: 'Search hackathons, fellowships, competitions, and workshops from the database.',
-    parameters: {
-      type: Type.OBJECT,
-      properties: {
-        query: { type: Type.STRING, description: 'Optional keyword or skill filter' },
-        only_open: { type: Type.BOOLEAN, description: 'Only return currently open opportunities' },
-      },
-    },
-  },
-  {
-    name: 'analyseResume',
-    description: 'Retrieve the student latest uploaded resume analysis, extracted skills, and readiness gaps.',
-  },
-  {
-    name: 'matchJobs',
-    description: 'Compare internships and jobs from the database (or a specific job_id) against the student skills.',
-    parameters: {
-      type: Type.OBJECT,
-      properties: {
-        job_id: { type: Type.STRING, description: 'Optional specific job_id to inspect' },
-      },
-    },
-  },
-  {
-    name: 'updateProgress',
-    description: 'Propose marking a roadmap milestone completed or incomplete. Requires student confirmation.',
-    parameters: {
-      type: Type.OBJECT,
-      properties: {
-        milestone_id: { type: Type.STRING, description: 'Milestone ID to update' },
-        completed: { type: Type.BOOLEAN, description: 'Target completion boolean' },
-      },
-      required: ['milestone_id', 'completed'],
-    },
-  },
-  {
-    name: 'generateWeeklyPlan',
-    description: 'Propose creating a personalized 3-task weekly action plan based on missing skills and roadmap. Requires student confirmation.',
-    parameters: {
-      type: Type.OBJECT,
-      properties: {
-        focus_skill: { type: Type.STRING, description: 'Optional skill to prioritize this week' },
-      },
-    },
-  },
-];
+export const AGENT_TOOL_DECLARATIONS = CAREEROS_TOOL_REGISTRY.map((t) => {
+  const hasProps = Object.keys(t.parameters.properties || {}).length > 0;
+  return hasProps
+    ? { name: t.name, description: t.description, parameters: t.parameters }
+    : { name: t.name, description: t.description };
+});
 
 function normalize(val: string): string {
   return val.trim().toLowerCase();
@@ -358,127 +254,82 @@ export async function runAgentTurn(
   context: AgentContextPayload,
   history: AgentMessage[] = []
 ): Promise<AgentMessage> {
-  const ai = getGeminiClient();
+  const { provider, configured } = getActiveLLMProvider();
   const toolsUsed: string[] = [];
   let pendingAction: AgentPendingAction | null = null;
-  let geminiFallbackReason: string | null = null;
+  let aiFallbackReason: string | null = null;
 
-  // Live Gemini Function Calling path
-  if (ai) {
-    try {
-      const systemInstruction = `You are CareerOS AI Career Companion, ONE central contextual career agent serving undergraduate engineering students.
-Current student module: "${context.activeModule}".
-Selected record in UI: ${context.selectedRecord ? JSON.stringify(context.selectedRecord) : 'None'}.
-Rules:
-1. Always inspect the student's real data using tools (getStudentProfile, analyseSkillGap, matchJobs, searchCourses, recommendProjects, searchOpportunities, analyseResume) before advising.
-2. When the student asks for suitable internships, opportunities, or career next steps, call getStudentProfile, analyseSkillGap, matchJobs, searchOpportunities, searchCourses, and recommendProjects so you explain matches using their real profile, target career, eligibility, skill gaps, courses, and projects.
-3. If selectedRecord is present (e.g., a specific job, career, project, or opportunity), focus your analysis directly on that selected item against the student's saved profile.
-4. Never invent course URLs, deadlines, or job postings—only cite records returned by tools. Clearly distinguish sample_demo records from verified_live records.
-5. For mutating tools (generateRoadmap, updateProgress, generateWeeklyPlan), explain what will change and wait for confirmation.`;
+  const historyMessages = history
+    .slice(-8)
+    .filter((m) => Boolean(m.content?.trim()))
+    .map((m) => ({
+      role: (m.role === 'assistant' ? 'assistant' : 'user') as 'user' | 'assistant',
+      text: m.content,
+    }));
 
-      const recentHistory = history
-        .slice(-8)
-        .filter((m) => Boolean(m.content?.trim()))
-        .map((m) => ({
-          role: m.role === 'assistant' ? 'model' : 'user',
-          parts: [{ text: m.content }],
-        }));
+  const outcome = await runToolAugmentedChat({
+    userMessage,
+    historyMessages,
+    context,
+    executeTool: async (call) => {
+      const name = call.name;
+      const args = call.args || {};
+      toolsUsed.push(name);
 
-      const contents: any[] = [
-        ...recentHistory,
-        { role: 'user', parts: [{ text: userMessage }] },
-      ];
-      let finalReply = '';
-
-      for (let step = 0; step < 4; step++) {
-        const { response } = await generateContentWithModelFallback(ai, {
-          contents,
-          config: {
-            systemInstruction,
-            tools: [{ functionDeclarations: AGENT_TOOL_DECLARATIONS }],
-          },
-        });
-
-        const fnCalls = response.functionCalls;
-        if (!fnCalls || fnCalls.length === 0) {
-          finalReply = response.text || 'I reviewed your CareerOS profile and dataset records.';
-          break;
-        }
-
-        const modelParts = response.candidates?.[0]?.content?.parts || [];
-        contents.push({ role: 'model', parts: modelParts });
-
-        const responseParts: any[] = [];
-        for (const call of fnCalls) {
-          const name = call.name || '';
-          const args = (call.args || {}) as Record<string, unknown>;
-          toolsUsed.push(name);
-
-          if (name === 'generateRoadmap' || name === 'updateProgress' || name === 'generateWeeklyPlan') {
-            pendingAction = {
-              action_id: `act-${crypto.randomUUID().slice(0, 8)}`,
-              tool_name: name,
-              args,
-              summary:
-                name === 'generateRoadmap'
-                  ? `Generate and save a new roadmap for "${args.career_id}"`
-                  : name === 'updateProgress'
-                  ? `Mark milestone "${args.milestone_id}" as ${args.completed ? 'completed' : 'incomplete'}`
-                  : `Create a 3-task weekly career action plan${args.focus_skill ? ` focusing on ${args.focus_skill}` : ''}`,
-              status: 'pending',
-            };
-            responseParts.push({
-              functionResponse: {
-                name,
-                response: {
-                  output: {
-                    status: 'awaiting_user_confirmation',
-                    summary: pendingAction.summary,
-                  },
-                },
-              },
-            });
-          } else {
-            const result = await executeReadTool(name, args, uid);
-            responseParts.push({
-              functionResponse: { name, response: { output: result } },
-            });
-          }
-        }
-        contents.push({ role: 'user', parts: responseParts });
-      }
-
-      if (finalReply) {
-        recordGeminiSuccess();
+      if (MUTATING_TOOL_NAMES.has(name)) {
+        pendingAction = {
+          action_id: `act-${crypto.randomUUID().slice(0, 8)}`,
+          tool_name: name as AgentPendingAction['tool_name'],
+          args,
+          summary:
+            name === 'generateRoadmap'
+              ? `Generate and save a new roadmap for "${args.career_id}"`
+              : name === 'updateProgress'
+              ? `Mark milestone "${args.milestone_id}" as ${args.completed ? 'completed' : 'incomplete'}`
+              : `Create a 3-task weekly career action plan${args.focus_skill ? ` focusing on ${args.focus_skill}` : ''}`,
+          status: 'pending',
+        };
         return {
-          id: `msg-${crypto.randomUUID().slice(0, 8)}`,
-          role: 'assistant',
-          content: finalReply,
-          tools_used: Array.from(new Set(toolsUsed)),
-          pending_action: pendingAction,
-          context,
-          mode: 'gemini',
-          timestamp: new Date().toISOString(),
+          status: 'awaiting_user_confirmation',
+          summary: pendingAction.summary,
         };
       }
-      recordGeminiFailure('Gemini completed tool loop without producing a response message.');
-    } catch (err) {
-      recordGeminiFailure(err);
-      const safeErr = sanitizeGeminiError(err);
-      console.warn('Gemini agent fallback:', safeErr);
-      geminiFallbackReason = /429|quota|rate|resource_exhausted/i.test(safeErr)
-        ? 'Note: Live Gemini API rate limit reached; showing dataset-grounded deterministic guidance.'
-        : `Note: Live Gemini API call failed (${safeErr}); showing dataset-grounded deterministic guidance.`;
-    }
+
+      return executeReadTool(name, args, uid);
+    },
+  });
+
+  if (outcome.ok && outcome.providerUsed) {
+    return {
+      id: `msg-${crypto.randomUUID().slice(0, 8)}`,
+      role: 'assistant',
+      content: outcome.reply,
+      tools_used: Array.from(new Set([...toolsUsed, ...outcome.toolsUsed])),
+      pending_action: pendingAction,
+      context,
+      mode: outcome.providerUsed,
+      provider: outcome.providerUsed,
+      model: outcome.modelUsed || undefined,
+      timestamp: new Date().toISOString(),
+    };
   }
 
-  // Transparent Deterministic Demo Tool Router (when GEMINI_API_KEY is unset or unavailable)
+  if (configured && outcome.error) {
+    const label =
+      provider.id === 'openai' ? 'OpenAI' : provider.id === 'gemini' ? 'Gemini' : 'Compatible LLM';
+    console.warn(`${label} agent fallback:`, outcome.error);
+    aiFallbackReason = /429|quota|rate[- ]limit|resource_exhausted/i.test(outcome.error)
+      ? `Note: Live ${label} API rate limit reached; showing dataset-grounded deterministic guidance.`
+      : `Note: Live ${label} API call failed (${outcome.error}); showing dataset-grounded deterministic guidance.`;
+  }
+
+  // Transparent Deterministic Demo Tool Router (when LLM key is unset or live AI call fails)
   const q = userMessage.toLowerCase();
   const profileData = (await executeReadTool('getStudentProfile', {}, uid)) as any;
   toolsUsed.push('getStudentProfile');
   const lines: string[] = [];
-  if (geminiFallbackReason) {
-    lines.push(geminiFallbackReason);
+  if (aiFallbackReason) {
+    lines.push(aiFallbackReason);
   }
 
   if (context.selectedRecord?.kind === 'job') {

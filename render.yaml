@@ -1,6 +1,7 @@
 # Render Blueprint — Free Node.js Web Service
 # Deploys immediately in transparent Demo Mode with zero required external credentials.
-# To upgrade to Live Mode later, add GEMINI_API_KEY, FIREBASE_*, VITE_FIREBASE_*, and ADMIN_EMAILS
+# To upgrade to Live Mode, add LLM_PROVIDER (openai | gemini | compatible), LLM_MODEL,
+# OPENAI_API_KEY / GEMINI_API_KEY / LLM_API_KEY, FIREBASE_*, VITE_FIREBASE_*, and ADMIN_EMAILS
 # in Render Dashboard -> Service -> Environment and trigger a manual redeploy.
 services:
   - type: web
@@ -14,6 +15,12 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: LLM_PROVIDER
+        value: openai
+      - key: LLM_MODEL
+        value: gpt-4.1-mini
+      - key: OPENAI_MODEL
+        value: gpt-4.1-mini
       - key: GEMINI_MODEL
         value: gemini-3.5-flash-lite
       - key: SESSION_SECRET

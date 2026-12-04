@@ -85,11 +85,21 @@ export function ServiceStatusNotice({
   compact?: boolean;
 }) {
   if (!status) return null;
-  if (status.firebaseConfigured && status.geminiConfigured && status.geminiOperational !== false) {
+  const aiConfigured = status.llmConfigured ?? status.geminiConfigured;
+  const aiOperational = status.llmOperational ?? status.geminiOperational;
+  const aiError = status.llmError ?? status.geminiError;
+  const providerLabel =
+    status.llmProvider === 'openai'
+      ? 'OpenAI'
+      : status.llmProvider === 'compatible'
+      ? 'LLM'
+      : 'Gemini';
+
+  if (status.firebaseConfigured && aiConfigured && aiOperational !== false) {
     return null;
   }
 
-  if (status.firebaseConfigured && status.geminiConfigured && status.geminiOperational === false) {
+  if (status.firebaseConfigured && aiConfigured && aiOperational === false) {
     return (
       <div
         role="status"
@@ -101,11 +111,11 @@ export function ServiceStatusNotice({
       >
         <Badge tone="amber" className="self-start">
           <Info className="w-3 h-3" aria-hidden="true" />
-          Gemini Fallback
+          {providerLabel} Fallback
         </Badge>
         <span className="leading-snug">
-          Gemini API key is configured, but live verification failed (
-          {status.geminiError || 'deterministic fallback router active'}).
+          {providerLabel} API key is configured, but live verification failed (
+          {aiError || 'deterministic fallback router active'}).
         </span>
       </div>
     );
@@ -113,7 +123,7 @@ export function ServiceStatusNotice({
 
   const missing: string[] = [];
   if (!status.firebaseConfigured) missing.push('Firebase Firestore/Auth');
-  if (!status.geminiConfigured) missing.push('Gemini API');
+  if (!aiConfigured) missing.push(`${providerLabel} API`);
 
   return (
     <div

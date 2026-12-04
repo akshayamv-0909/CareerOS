@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth.js';
 import { scoreCareersForStudent, buildRoadmapForCareer } from '../services/careerEngine.js';
-import { personalizeCareerExplanations } from '../services/gemini.js';
+import { personalizeCareerExplanations } from '../ai/llm.service.js';
 import { store } from '../services/store.js';
 import type { AssessmentRecord } from '../../../shared/types.js';
 

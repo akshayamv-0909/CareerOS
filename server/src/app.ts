@@ -25,9 +25,9 @@ import {
   store,
 } from './services/store.js';
 import {
-  getGeminiDiagnostics,
-  runGeminiDiagnosticProbe,
-} from './services/gemini.js';
+  getLLMDiagnostics,
+  probeActiveLLM,
+} from './ai/llm.service.js';
 
 function createRateLimiter(maxRequests: number, windowMs: number) {
   const hits = new Map<string, { count: number; resetAt: number }>();
@@ -140,16 +140,23 @@ export function createApp() {
   function buildLiveServiceStatus() {
     const base = getServiceStatus();
     const rt = getFirebaseRuntimeStatus();
-    const gDiag = getGeminiDiagnostics();
+    const llmDiag = getLLMDiagnostics();
     const firebaseReady = isFirebaseConfigured() && rt.initialized;
+    const llmConfigured = Boolean(base.llmConfigured ?? base.geminiConfigured);
+    const llmError = llmDiag.operational ? null : llmDiag.lastError;
     return {
       ...base,
       firebaseConfigured: firebaseReady,
-      geminiConfigured: base.geminiConfigured,
-      geminiModel: gDiag.model,
-      geminiOperational: gDiag.operational,
-      geminiError: gDiag.operational ? null : gDiag.lastError,
-      mode: firebaseReady && base.geminiConfigured ? ('live' as const) : ('demo' as const),
+      geminiConfigured: llmConfigured,
+      geminiModel: llmDiag.model,
+      geminiOperational: llmDiag.operational,
+      geminiError: llmError,
+      llmProvider: llmDiag.provider,
+      llmModel: llmDiag.model,
+      llmConfigured,
+      llmOperational: llmDiag.operational,
+      llmError,
+      mode: firebaseReady && llmConfigured ? ('live' as const) : ('demo' as const),
       firebaseProjectId: rt.projectId,
       firestoreConnected: rt.firestoreConnected,
     };
@@ -158,21 +165,27 @@ export function createApp() {
   // Health & Service Status
   app.get('/api/health', async (req, res) => {
     let firestoreDiagnostic = null;
-    let geminiDiagnostic = null;
+    let llmDiagnostic = null;
     if (req.query.verify === 'firestore' || req.query.verify === 'all') {
       firestoreDiagnostic = await store.runFirestoreDiagnosticWriteRead();
     }
-    if (req.query.verify === 'gemini' || req.query.verify === 'all') {
-      geminiDiagnostic = await runGeminiDiagnosticProbe(true);
+    if (
+      req.query.verify === 'gemini' ||
+      req.query.verify === 'llm' ||
+      req.query.verify === 'all'
+    ) {
+      llmDiagnostic = await probeActiveLLM(true);
     }
+    const llmDiagSnapshot = getLLMDiagnostics();
     res.json({
       ok: true,
       timestamp: new Date().toISOString(),
       status: buildLiveServiceStatus(),
       firebaseDiagnostics: getFirebaseDiagnostics(),
-      geminiDiagnostics: getGeminiDiagnostics(),
+      llmDiagnostics: llmDiagSnapshot,
+      geminiDiagnostics: llmDiagSnapshot,
       ...(firestoreDiagnostic ? { firestoreDiagnostic } : {}),
-      ...(geminiDiagnostic ? { geminiDiagnostic } : {}),
+      ...(llmDiagnostic ? { llmDiagnostic, geminiDiagnostic: llmDiagnostic } : {}),
     });
   });
 
@@ -184,11 +197,24 @@ export function createApp() {
     });
   });
 
-  app.get('/api/health/gemini', async (_req, res) => {
-    const diagnostic = await runGeminiDiagnosticProbe(true);
+  app.get('/api/health/llm', async (req, res) => {
+    const refresh = req.query.refresh !== 'false';
+    const diagnostic = await probeActiveLLM(refresh);
+    const llmDiagSnapshot = getLLMDiagnostics();
     res.status(diagnostic.operational ? 200 : 503).json({
       ...diagnostic,
-      geminiDiagnostics: getGeminiDiagnostics(),
+      llmDiagnostics: llmDiagSnapshot,
+      geminiDiagnostics: llmDiagSnapshot,
+    });
+  });
+
+  app.get('/api/health/gemini', async (_req, res) => {
+    const diagnostic = await probeActiveLLM(true);
+    const llmDiagSnapshot = getLLMDiagnostics();
+    res.status(diagnostic.operational ? 200 : 503).json({
+      ...diagnostic,
+      llmDiagnostics: llmDiagSnapshot,
+      geminiDiagnostics: llmDiagSnapshot,
     });
   });
 

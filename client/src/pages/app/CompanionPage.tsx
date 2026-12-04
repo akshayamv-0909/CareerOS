@@ -63,12 +63,12 @@ export function CompanionPage() {
         description="One central assistant connected to your student profile, datasets, and all 11 specialized backend tools across Discover, Career Development, and Career Launch."
         actions={
           <div className="flex items-center gap-2">
-            <Badge tone={status?.geminiOperational ? 'sage' : 'amber'}>
-              {status?.geminiOperational
-                ? `Gemini API Verified (${status.geminiModel})`
-                : status?.geminiConfigured
-                ? `Gemini Fallback Active (${status.geminiError || 'Check Key/Quota'})`
-                : 'Demo Tool Router (Gemini Key Unset)'}
+            <Badge tone={(status?.llmOperational ?? status?.geminiOperational) ? 'sage' : 'amber'}>
+              {(status?.llmOperational ?? status?.geminiOperational)
+                ? `${status?.llmProvider === 'openai' ? 'OpenAI' : status?.llmProvider === 'compatible' ? 'Compatible LLM' : 'Gemini'} Verified (${status?.llmModel || status?.geminiModel})`
+                : (status?.llmConfigured ?? status?.geminiConfigured)
+                ? `${status?.llmProvider === 'openai' ? 'OpenAI' : status?.llmProvider === 'compatible' ? 'LLM' : 'Gemini'} Fallback Active (${status?.llmError || status?.geminiError || 'Check Key/Quota'})`
+                : 'Demo Tool Router (AI Key Unset)'}
             </Badge>
             <Button size="sm" variant="outline" onClick={clearHistory}>
               <Trash2 className="w-3.5 h-3.5" />
@@ -107,11 +107,15 @@ export function CompanionPage() {
               >
                 {msg.role === 'assistant' && (
                   <div className="mb-2">
-                    <Badge tone={msg.mode === 'gemini' ? 'sage' : 'amber'}>
-                      {msg.mode === 'gemini'
+                    <Badge tone={msg.mode !== 'demo_tool_router' ? 'sage' : 'amber'}>
+                      {msg.mode === 'openai'
+                        ? 'OpenAI Responses API'
+                        : msg.mode === 'gemini'
                         ? 'Gemini AI'
-                        : status?.geminiConfigured
-                        ? 'Fallback Tool Router (Gemini Unavailable)'
+                        : msg.mode === 'compatible'
+                        ? 'Compatible LLM'
+                        : (status?.llmConfigured ?? status?.geminiConfigured)
+                        ? 'Fallback Tool Router (AI Unavailable)'
                         : 'Demo Tool Router'}
                     </Badge>
                   </div>

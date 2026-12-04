@@ -227,22 +227,33 @@ describe('CareerOS End-to-End Student Journey & Security Boundaries', () => {
   });
 
   it('discloses Gemini API rate-limit or outage cleanly during runAgentTurn without crashing', async () => {
+    const { env } = await import('../config/env.js');
     const geminiMod = await import('../services/gemini.js');
-    vi.spyOn(geminiMod, 'getGeminiClient').mockReturnValue({
+    const prevProvider = env.llmProvider;
+    const prevGemKey = env.geminiApiKey;
+    env.llmProvider = 'gemini';
+    env.geminiApiKey = 'AIzaSyTestE2ERateLimit00000000000';
+    geminiMod.setGeminiTestClient({
       models: {
         generateContent: vi.fn().mockRejectedValue(new Error('429 RESOURCE_EXHAUSTED quota exceeded')),
       },
     } as any);
 
-    const msg = await runAgentTurn('demo-student-ananya', 'What should I focus on next?', {
-      activeModule: 'overview',
-      selectedRecord: null,
-    });
+    try {
+      const msg = await runAgentTurn('demo-student-ananya', 'What should I focus on next?', {
+        activeModule: 'overview',
+        selectedRecord: null,
+      });
 
-    expect(msg.role).toBe('assistant');
-    expect(msg.mode).toBe('demo_tool_router');
-    expect(msg.content).toMatch(/rate limit/i);
-    expect(msg.tools_used?.length).toBeGreaterThanOrEqual(1);
+      expect(msg.role).toBe('assistant');
+      expect(msg.mode).toBe('demo_tool_router');
+      expect(msg.content).toMatch(/rate limit/i);
+      expect(msg.tools_used?.length).toBeGreaterThanOrEqual(1);
+    } finally {
+      geminiMod.setGeminiTestClient(undefined);
+      env.llmProvider = prevProvider;
+      env.geminiApiKey = prevGemKey;
+    }
   });
 
   it('executes connected CareerOS ecosystem scenarios A-H for Full-Stack Developer across all 8 blocks', async () => {

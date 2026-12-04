@@ -105,10 +105,10 @@ export function ContextualAgentDrawer() {
             <div>
               <h2 className="text-sm font-semibold text-[#172C43]">AI Career Companion</h2>
               <p className="text-[11px] text-[#3E5266]">
-                {status?.geminiOperational
-                  ? `Gemini Verified (${status.geminiModel})`
-                  : status?.geminiConfigured
-                  ? `Fallback Active (${status.geminiError || 'Check Gemini Key/Quota'})`
+                {(status?.llmOperational ?? status?.geminiOperational)
+                  ? `${status?.llmProvider === 'openai' ? 'OpenAI' : status?.llmProvider === 'compatible' ? 'Compatible LLM' : 'Gemini'} Verified (${status?.llmModel || status?.geminiModel})`
+                  : (status?.llmConfigured ?? status?.geminiConfigured)
+                  ? `Fallback Active (${status?.llmError || status?.geminiError || 'Check AI Key/Quota'})`
                   : 'Demo Tool Router (Offline AI)'}
               </p>
             </div>
@@ -180,10 +180,14 @@ export function ContextualAgentDrawer() {
             >
               {msg.role === 'assistant' && (
                 <div className="mb-1.5">
-                  <Badge tone={msg.mode === 'gemini' ? 'sage' : 'amber'}>
-                    {msg.mode === 'gemini'
+                  <Badge tone={msg.mode !== 'demo_tool_router' ? 'sage' : 'amber'}>
+                    {msg.mode === 'openai'
+                      ? 'OpenAI Responses API'
+                      : msg.mode === 'gemini'
                       ? 'Gemini AI'
-                      : status?.geminiConfigured
+                      : msg.mode === 'compatible'
+                      ? 'Compatible LLM'
+                      : (status?.llmConfigured ?? status?.geminiConfigured)
                       ? 'Fallback Tool Router'
                       : 'Demo Tool Router'}
                   </Badge>

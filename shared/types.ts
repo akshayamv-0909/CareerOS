@@ -142,6 +142,8 @@ export interface StudentProfile {
   updated_at: string;
 }
 
+export type LLMProviderId = 'openai' | 'gemini' | 'compatible';
+
 export interface CareerRecommendation {
   career_id: string;
   role_name: string;
@@ -153,7 +155,7 @@ export interface CareerRecommendation {
   recommended_qualifications: string[];
   career_progression: string[];
   alternative_paths: string[];
-  generated_by: 'gemini' | 'rule_engine';
+  generated_by: LLMProviderId | 'rule_engine';
 }
 
 export interface AssessmentRecord {
@@ -313,7 +315,7 @@ export interface ResumeAnalysisRecord {
   improvements: string[];
   improved_summary: string;
   readiness_checklist: { label: string; passed: boolean; detail: string }[];
-  generated_by: 'gemini' | 'rule_engine';
+  generated_by: LLMProviderId | 'rule_engine';
   created_at: string;
 }
 
@@ -358,7 +360,9 @@ export interface AgentMessage {
   tools_used?: string[];
   pending_action?: AgentPendingAction | null;
   context?: AgentContextPayload | null;
-  mode: 'gemini' | 'demo_tool_router';
+  mode: LLMProviderId | 'demo_tool_router';
+  provider?: LLMProviderId | 'fallback';
+  model?: string;
   timestamp: string;
 }
 
@@ -450,6 +454,11 @@ export interface ServiceStatus {
   geminiConfigured: boolean;
   geminiOperational?: boolean;
   geminiError?: string | null;
+  llmProvider?: LLMProviderId;
+  llmModel?: string;
+  llmConfigured?: boolean;
+  llmOperational?: boolean;
+  llmError?: string | null;
   mode: 'live' | 'demo';
   geminiModel: string;
   firebaseProjectId?: string | null;

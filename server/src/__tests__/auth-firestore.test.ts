@@ -342,7 +342,12 @@ describe('Firebase Auth, Firestore Persistence & AI Integration', () => {
     expect(notReady.body.firebaseConfigured).toBe(false);
     expect(notReady.body.mode).toBe('demo');
 
-    // Attach initialized Firestore + Auth adapters and verify real health read
+    const fsFail = await request(app).get('/api/health/firestore');
+    expect(fsFail.status).toBe(503);
+    expect(fsFail.body.connected).toBe(false);
+    expect(JSON.stringify(fsFail.body)).not.toContain('BEGIN PRIVATE KEY');
+
+    // Attach initialized Firestore + Auth adapters and verify real diagnostic write+read
     const { db } = createInMemoryFirestore();
     const mockAuth = { verifyIdToken: vi.fn() } as unknown as admin.auth.Auth;
     setFirestoreTestAdapters(db, mockAuth);
@@ -353,6 +358,13 @@ describe('Firebase Auth, Firestore Persistence & AI Integration', () => {
     expect(health.body.status.firestoreConnected).toBe(true);
     expect(health.body.status.firebaseProjectId).toBe('careeros-17ce1');
     expect(health.body.status.mode).toBe('live');
+    expect(health.body.firestoreDiagnostic.diagnosticWriteOk).toBe(true);
+    expect(health.body.firestoreDiagnostic.diagnosticReadOk).toBe(true);
+    expect(health.body.firebaseDiagnostics.hasProjectId).toBe(true);
+    expect(health.body.firebaseDiagnostics.hasClientEmail).toBe(true);
+    expect(health.body.firebaseDiagnostics.hasPrivateKey).toBe(true);
+    expect(JSON.stringify(health.body)).not.toContain('BEGIN PRIVATE KEY');
+    expect(JSON.stringify(health.body)).not.toContain('firebase-adminsdk@');
 
     const status = await request(app).get('/api/status');
     expect(status.status).toBe(200);

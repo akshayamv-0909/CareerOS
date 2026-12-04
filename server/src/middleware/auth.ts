@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { env, isFirebaseConfigured } from '../config/env.js';
 import { DEMO_FRESH_UID, DEMO_STUDENT_UID } from '../data/demoStudent.js';
-import { store, verifyFirebaseToken } from '../services/store.js';
+import { getFirebaseRuntimeStatus, store, verifyFirebaseToken } from '../services/store.js';
 
 export interface AuthenticatedRequest extends Request {
   authUser?: {
@@ -49,8 +49,8 @@ export async function requireAuth(req: AuthenticatedRequest, res: Response, next
     if (bearer) {
       const looksLikeJwt = bearer.split('.').length === 3;
 
-      // 1. Try Firebase token when Firebase is configured
-      if (isFirebaseConfigured()) {
+      // 1. Try Firebase token when Firebase Admin SDK is initialized
+      if (isFirebaseConfigured() && getFirebaseRuntimeStatus().initialized) {
         try {
           const decoded = await verifyFirebaseToken(bearer);
           if (decoded) {

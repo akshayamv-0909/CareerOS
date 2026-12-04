@@ -18,7 +18,11 @@ import {
 } from './routes/modulesRoutes.js';
 import { roadmapRouter } from './routes/roadmapRoutes.js';
 import { workspaceRouter } from './routes/workspaceRoutes.js';
-import { getFirebaseRuntimeStatus, store } from './services/store.js';
+import {
+  getFirebaseDiagnostics,
+  getFirebaseRuntimeStatus,
+  store,
+} from './services/store.js';
 
 function createRateLimiter(maxRequests: number, windowMs: number) {
   const hits = new Map<string, { count: number; resetAt: number }>();
@@ -91,10 +95,25 @@ export function createApp() {
 
   // Health & Service Status
   app.get('/api/health', async (req, res) => {
+    let firestoreDiagnostic = null;
     if (req.query.verify === 'firestore') {
-      await store.verifyFirestoreConnection();
+      firestoreDiagnostic = await store.runFirestoreDiagnosticWriteRead();
     }
-    res.json({ ok: true, timestamp: new Date().toISOString(), status: buildLiveServiceStatus() });
+    res.json({
+      ok: true,
+      timestamp: new Date().toISOString(),
+      status: buildLiveServiceStatus(),
+      firebaseDiagnostics: getFirebaseDiagnostics(),
+      ...(firestoreDiagnostic ? { firestoreDiagnostic } : {}),
+    });
+  });
+
+  app.get('/api/health/firestore', async (_req, res) => {
+    const diagnostic = await store.runFirestoreDiagnosticWriteRead();
+    res.status(diagnostic.connected ? 200 : 503).json({
+      ...diagnostic,
+      firebaseDiagnostics: getFirebaseDiagnostics(),
+    });
   });
 
   app.get('/api/status', (_req, res) => {

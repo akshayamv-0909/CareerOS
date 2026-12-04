@@ -68,6 +68,8 @@ const RUNTIME_FILE = path.resolve(__dirname, '../../data/runtime-store.json');
 let firestoreDb: admin.firestore.Firestore | null = null;
 let firebaseAuth: admin.auth.Auth | null = null;
 let firestoreConnected = false;
+let firebaseInitError: string | null = null;
+let firestoreLastError: string | null = null;
 
 if (isFirebaseConfigured()) {
   try {
@@ -87,8 +89,10 @@ if (isFirebaseConfigured()) {
       // Settings already applied on existing Firestore instance
     }
     firebaseAuth = admin.auth();
+    firebaseInitError = null;
   } catch (err) {
-    console.error('Firebase Admin initialization failed:', err instanceof Error ? err.message : 'Invalid credentials');
+    firebaseInitError = err instanceof Error ? err.message : 'Invalid Firebase Admin credentials';
+    console.error('Firebase Admin initialization failed:', firebaseInitError);
     firestoreDb = null;
     firebaseAuth = null;
     firestoreConnected = false;
@@ -103,6 +107,29 @@ export function getFirebaseRuntimeStatus() {
   };
 }
 
+export function getFirebaseDiagnostics() {
+  const missingVars: string[] = [];
+  if (!env.firebaseProjectId) missingVars.push('FIREBASE_PROJECT_ID');
+  if (!env.firebaseClientEmail) missingVars.push('FIREBASE_CLIENT_EMAIL');
+  if (!env.firebasePrivateKey) missingVars.push('FIREBASE_PRIVATE_KEY');
+
+  return {
+    hasProjectId: Boolean(env.firebaseProjectId),
+    hasClientEmail: Boolean(env.firebaseClientEmail),
+    hasPrivateKey: Boolean(env.firebasePrivateKey),
+    privateKeyLooksPem:
+      env.firebasePrivateKey.includes('BEGIN PRIVATE KEY') &&
+      env.firebasePrivateKey.includes('END PRIVATE KEY'),
+    adminInitialized: Boolean(firestoreDb && firebaseAuth),
+    firestoreConnected,
+    projectId: env.firebaseProjectId || null,
+    initError:
+      firebaseInitError ||
+      (missingVars.length > 0 ? `Missing server environment variables: ${missingVars.join(', ')}` : null),
+    firestoreError: firestoreLastError,
+  };
+}
+
 export function setFirestoreTestAdapters(
   db: admin.firestore.Firestore | null,
   authInstance: admin.auth.Auth | null
@@ -110,6 +137,8 @@ export function setFirestoreTestAdapters(
   firestoreDb = db;
   firebaseAuth = authInstance;
   firestoreConnected = Boolean(db);
+  firebaseInitError = null;
+  firestoreLastError = null;
 }
 
 // In production, Firebase-configured mode, or Vitest tests, keep local/demo state
@@ -244,11 +273,70 @@ export const store = {
     try {
       await firestoreDb.collection('careers').limit(1).get();
       firestoreConnected = true;
+      firestoreLastError = null;
       return true;
     } catch (err) {
       firestoreConnected = false;
-      console.warn('Firestore connectivity check failed:', err instanceof Error ? err.message : err);
+      firestoreLastError = err instanceof Error ? err.message : 'Firestore read failed';
+      console.warn('Firestore connectivity check failed:', firestoreLastError);
       return false;
+    }
+  },
+
+  async runFirestoreDiagnosticWriteRead(): Promise<{
+    connected: boolean;
+    diagnosticWriteOk: boolean;
+    diagnosticReadOk: boolean;
+    projectId: string | null;
+    checkedAt: string;
+    error: string | null;
+  }> {
+    const checkedAt = new Date().toISOString();
+    if (!firestoreDb) {
+      return {
+        connected: false,
+        diagnosticWriteOk: false,
+        diagnosticReadOk: false,
+        projectId: env.firebaseProjectId || null,
+        checkedAt,
+        error: getFirebaseDiagnostics().initError || 'Firestore Admin client is not initialized.',
+      };
+    }
+
+    try {
+      const ref = firestoreDb.collection('_diagnostics').doc('server_health');
+      await ref.set(
+        {
+          status: 'ok',
+          project_id: env.firebaseProjectId || null,
+          checked_at: checkedAt,
+        },
+        { merge: true }
+      );
+      const snap = await ref.get();
+      const data = snap.data() as { checked_at?: string } | undefined;
+      const readOk = Boolean(snap.exists && data?.checked_at === checkedAt);
+      firestoreConnected = readOk;
+      firestoreLastError = readOk ? null : 'Diagnostic document write succeeded but read verification failed.';
+      return {
+        connected: readOk,
+        diagnosticWriteOk: true,
+        diagnosticReadOk: readOk,
+        projectId: env.firebaseProjectId || null,
+        checkedAt,
+        error: firestoreLastError,
+      };
+    } catch (err) {
+      firestoreConnected = false;
+      firestoreLastError = err instanceof Error ? err.message : 'Firestore diagnostic write/read failed';
+      return {
+        connected: false,
+        diagnosticWriteOk: false,
+        diagnosticReadOk: false,
+        projectId: env.firebaseProjectId || null,
+        checkedAt,
+        error: firestoreLastError,
+      };
     }
   },
 
@@ -358,6 +446,11 @@ export const store = {
   },
 
   async getUserBundle(uid: string, email = '', displayName = 'Student'): Promise<DemoUserBundle> {
+    if (!isDemoUid(uid) && isFirebaseConfigured() && !firestoreDb) {
+      throw new Error(
+        'Firebase Admin Firestore is unavailable; refusing to use local demo persistence for a live account.'
+      );
+    }
     if (firestoreDb && uid !== DEMO_STUDENT_UID && uid !== DEMO_FRESH_UID) {
       const profileRef = firestoreDb.collection('student_profiles').doc(uid);
       const profileSnap = await profileRef.get();

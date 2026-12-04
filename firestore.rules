@@ -15,80 +15,118 @@ service cloud.firestore {
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
     }
 
-    // Public / Curated Catalog Collections (Read-only for students/public, Admin write only)
-    match /careers/{docId} {
+    function ownsExistingDoc() {
+      return isSignedIn() && resource != null && resource.data.uid == request.auth.uid;
+    }
+
+    function ownsIncomingDoc() {
+      return isSignedIn() && request.resource != null && request.resource.data.uid == request.auth.uid;
+    }
+
+    function validUidFieldOnOwnerDoc(uid) {
+      return !('uid' in request.resource.data) || request.resource.data.uid == uid;
+    }
+
+    // -------------------------------------------------------------------------
+    // Public / Curated Catalog Collections
+    // Read-only for public visitors and authenticated students; admin writes only
+    // -------------------------------------------------------------------------
+    match /careers/{careerId} {
       allow read: if true;
       allow write: if isAdmin();
     }
-    match /skills/{docId} {
+    match /skills/{skillId} {
       allow read: if true;
       allow write: if isAdmin();
     }
-    match /courses/{docId} {
+    match /courses/{courseId} {
       allow read: if true;
       allow write: if isAdmin();
     }
-    match /projects/{docId} {
+    match /projects/{projectId} {
       allow read: if true;
       allow write: if isAdmin();
     }
-    match /opportunities/{docId} {
+    match /opportunities/{opportunityId} {
       allow read: if true;
       allow write: if isAdmin();
     }
-    match /jobs/{docId} {
+    match /jobs/{jobId} {
       allow read: if true;
       allow write: if isAdmin();
     }
-    match /import_logs/{docId} {
+
+    // Admin audit trail (Admin only; students and public denied)
+    match /import_logs/{importId} {
       allow read, write: if isAdmin();
     }
 
-    // Private Student Collections (Strictly isolated per uid)
+    // -------------------------------------------------------------------------
+    // Private Student Collections (Strict per-UID isolation; zero public access)
+    // -------------------------------------------------------------------------
     match /users/{uid} {
       allow read: if isOwner(uid);
-      allow create: if isOwner(uid) && request.resource.data.role == 'student';
-      allow update: if isOwner(uid) && request.resource.data.role == resource.data.role;
+      allow create: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.role == 'student';
+      allow update: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.role == resource.data.role;
+      allow delete: if isAdmin();
+    }
+
+    match /student_profiles/{uid} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validUidFieldOnOwnerDoc(uid);
       allow delete: if isOwner(uid);
     }
-    match /student_profiles/{uid} {
-      allow read, write: if isOwner(uid);
-    }
+
     match /learning_progress/{uid} {
-      allow read, write: if isOwner(uid);
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validUidFieldOnOwnerDoc(uid);
+      allow delete: if isOwner(uid);
     }
+
     match /ai_conversations/{uid} {
-      allow read, write: if isOwner(uid);
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validUidFieldOnOwnerDoc(uid);
+      allow delete: if isOwner(uid);
     }
-    match /weekly_plans/{planId} {
-      allow read, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
+
+    // Query-by-uid student collections (random/generated doc IDs storing `uid`)
+    match /assessments/{assessmentId} {
+      allow read, delete: if ownsExistingDoc();
+      allow create: if ownsIncomingDoc();
+      allow update: if ownsExistingDoc() && ownsIncomingDoc();
     }
-    match /assessments/{docId} {
-      allow read, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
+
+    match /roadmaps/{roadmapId} {
+      allow read, delete: if ownsExistingDoc();
+      allow create: if ownsIncomingDoc();
+      allow update: if ownsExistingDoc() && ownsIncomingDoc();
     }
-    match /roadmaps/{docId} {
-      allow read, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
+
+    match /saved_opportunities/{savedId} {
+      allow read, delete: if ownsExistingDoc();
+      allow create: if ownsIncomingDoc();
+      allow update: if ownsExistingDoc() && ownsIncomingDoc();
     }
-    match /saved_opportunities/{docId} {
-      allow read, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
+
+    match /applications/{applicationId} {
+      allow read, delete: if ownsExistingDoc();
+      allow create: if ownsIncomingDoc();
+      allow update: if ownsExistingDoc() && ownsIncomingDoc();
     }
-    match /applications/{docId} {
-      allow read, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
+
+    match /resumes/{resumeId} {
+      allow read, delete: if ownsExistingDoc();
+      allow create: if ownsIncomingDoc();
+      allow update: if ownsExistingDoc() && ownsIncomingDoc();
     }
-    match /resumes/{docId} {
-      allow read, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
+
+    // Deny any unmatched path or subcollection by default
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

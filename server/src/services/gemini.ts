@@ -10,9 +10,6 @@ let activeGeminiModel: string | null = null;
 const GEMINI_FALLBACK_MODELS = [
   'gemini-3.5-flash-lite',
   'gemini-3.8-flash',
-  'gemini-3.5-flash',
-  'gemini-2.5-flash-lite',
-  'gemini-2.0-flash',
 ];
 
 export function getEffectiveGeminiModel(): string {
@@ -96,7 +93,7 @@ export function sanitizeGeminiError(err: unknown): string {
   if (/PERMISSION_DENIED|REFERER|referer|API_KEY_HTTP_REFERRER_BLOCKED|403/i.test(scrubbed)) {
     return `Gemini API key permission denied (403). Remove HTTP referrer restrictions for server-side usage. (${scrubbed.slice(0, 180)})`;
   }
-  if (/429|quota|rate|resource_exhausted/i.test(scrubbed)) {
+  if (/\b429\b|\bquota\b|rate[- ]limit|resource_exhausted/i.test(scrubbed)) {
     return `Gemini API quota or rate limit exceeded (429 RESOURCE_EXHAUSTED). (${scrubbed.slice(0, 180)})`;
   }
   if (/User location is not supported/i.test(scrubbed)) {

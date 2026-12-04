@@ -7,7 +7,7 @@ services:
     name: careeros
     runtime: node
     plan: free
-    region: singapore
+    region: oregon
     healthCheckPath: /api/health
     buildCommand: npm install --include=dev && rm -f client/package-lock.json && npm --prefix client install --include=dev --no-package-lock && npm --prefix server install --include=dev && npm run build
     startCommand: npm start

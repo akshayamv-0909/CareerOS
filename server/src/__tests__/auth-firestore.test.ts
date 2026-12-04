@@ -2,7 +2,7 @@ import request from 'supertest';
 import type admin from 'firebase-admin';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app.js';
-import { env } from '../config/env.js';
+import { env, parseFirebasePrivateKey } from '../config/env.js';
 import { SEED_CAREERS, SEED_COURSES, SEED_PROJECTS } from '../data/seedCatalog.js';
 import { buildRoadmapForCareer, scoreCareersForStudent } from '../services/careerEngine.js';
 import { personalizeCareerExplanations } from '../services/gemini.js';
@@ -129,6 +129,7 @@ const origEnv = {
   projectId: env.firebaseProjectId,
   clientEmail: env.firebaseClientEmail,
   privateKey: env.firebasePrivateKey,
+  geminiApiKey: env.geminiApiKey,
 };
 
 afterEach(() => {
@@ -136,6 +137,7 @@ afterEach(() => {
   env.firebaseProjectId = origEnv.projectId;
   env.firebaseClientEmail = origEnv.clientEmail;
   env.firebasePrivateKey = origEnv.privateKey;
+  env.geminiApiKey = origEnv.geminiApiKey;
   vi.restoreAllMocks();
 });
 
@@ -313,5 +315,48 @@ describe('Firebase Auth, Firestore Persistence & AI Integration', () => {
       expect(conf.status).toBe(200);
       expect(conf.body.status).toBe('confirmed');
     }
+  });
+
+  it('normalizes escaped, double-escaped, multiline quoted, and trailing-comma Firebase private keys', () => {
+    const expected = '-----BEGIN PRIVATE KEY-----\nLINE1\nLINE2\n-----END PRIVATE KEY-----';
+    expect(
+      parseFirebasePrivateKey('"-----BEGIN PRIVATE KEY-----\\nLINE1\\nLINE2\\n-----END PRIVATE KEY-----\\n",')
+    ).toBe(expected);
+    expect(
+      parseFirebasePrivateKey('-----BEGIN PRIVATE KEY-----\\\\nLINE1\\\\nLINE2\\\\n-----END PRIVATE KEY-----')
+    ).toBe(expected);
+    expect(
+      parseFirebasePrivateKey(`"-----BEGIN PRIVATE KEY-----\r\nLINE1\r\nLINE2\r\n-----END PRIVATE KEY-----\r\n"`)
+    ).toBe(expected);
+  });
+
+  it('reports live mode and firestoreConnected only when Firebase Admin & Firestore truly initialize', async () => {
+    env.firebaseProjectId = 'careeros-17ce1';
+    env.firebaseClientEmail = 'firebase-adminsdk@careeros-17ce1.iam.gserviceaccount.com';
+    env.firebasePrivateKey = '-----BEGIN PRIVATE KEY-----\nTEST\n-----END PRIVATE KEY-----\n';
+    env.geminiApiKey = 'test-gemini-placeholder';
+
+    // Env strings present, but Admin SDK not initialized -> must NOT falsely report live
+    const notReady = await request(app).get('/api/status');
+    expect(notReady.status).toBe(200);
+    expect(notReady.body.firebaseConfigured).toBe(false);
+    expect(notReady.body.mode).toBe('demo');
+
+    // Attach initialized Firestore + Auth adapters and verify real health read
+    const { db } = createInMemoryFirestore();
+    const mockAuth = { verifyIdToken: vi.fn() } as unknown as admin.auth.Auth;
+    setFirestoreTestAdapters(db, mockAuth);
+
+    const health = await request(app).get('/api/health?verify=firestore');
+    expect(health.status).toBe(200);
+    expect(health.body.status.firebaseConfigured).toBe(true);
+    expect(health.body.status.firestoreConnected).toBe(true);
+    expect(health.body.status.firebaseProjectId).toBe('careeros-17ce1');
+    expect(health.body.status.mode).toBe('live');
+
+    const status = await request(app).get('/api/status');
+    expect(status.status).toBe(200);
+    expect(status.body.firebaseConfigured).toBe(true);
+    expect(status.body.mode).toBe('live');
   });
 });

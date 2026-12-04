@@ -305,4 +305,6 @@ export interface ServiceStatus {
   geminiConfigured: boolean;
   mode: 'live' | 'demo';
   geminiModel: string;
+  firebaseProjectId?: string | null;
+  firestoreConnected?: boolean;
 }

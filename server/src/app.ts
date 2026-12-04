@@ -4,7 +4,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { env, getServiceStatus } from './config/env.js';
+import { env, getServiceStatus, isFirebaseConfigured } from './config/env.js';
 import { adminRouter } from './routes/adminRoutes.js';
 import { agentRouter } from './routes/agentRoutes.js';
 import { authRouter } from './routes/authRoutes.js';
@@ -18,7 +18,7 @@ import {
 } from './routes/modulesRoutes.js';
 import { roadmapRouter } from './routes/roadmapRoutes.js';
 import { workspaceRouter } from './routes/workspaceRoutes.js';
-import { store } from './services/store.js';
+import { getFirebaseRuntimeStatus, store } from './services/store.js';
 
 function createRateLimiter(maxRequests: number, windowMs: number) {
   const hits = new Map<string, { count: number; resetAt: number }>();
@@ -76,13 +76,29 @@ export function createApp() {
     next();
   });
 
+  function buildLiveServiceStatus() {
+    const base = getServiceStatus();
+    const rt = getFirebaseRuntimeStatus();
+    const firebaseReady = isFirebaseConfigured() && rt.initialized;
+    return {
+      ...base,
+      firebaseConfigured: firebaseReady,
+      mode: firebaseReady && base.geminiConfigured ? ('live' as const) : ('demo' as const),
+      firebaseProjectId: rt.projectId,
+      firestoreConnected: rt.firestoreConnected,
+    };
+  }
+
   // Health & Service Status
-  app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, timestamp: new Date().toISOString(), status: getServiceStatus() });
+  app.get('/api/health', async (req, res) => {
+    if (req.query.verify === 'firestore') {
+      await store.verifyFirestoreConnection();
+    }
+    res.json({ ok: true, timestamp: new Date().toISOString(), status: buildLiveServiceStatus() });
   });
 
   app.get('/api/status', (_req, res) => {
-    res.json(getServiceStatus());
+    res.json(buildLiveServiceStatus());
   });
 
   // Rate-limited sensitive endpoints

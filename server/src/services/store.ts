@@ -67,6 +67,7 @@ const RUNTIME_FILE = path.resolve(__dirname, '../../data/runtime-store.json');
 
 let firestoreDb: admin.firestore.Firestore | null = null;
 let firebaseAuth: admin.auth.Auth | null = null;
+let firestoreConnected = false;
 
 if (isFirebaseConfigured()) {
   try {
@@ -87,10 +88,19 @@ if (isFirebaseConfigured()) {
     }
     firebaseAuth = admin.auth();
   } catch (err) {
-    console.error('Firebase Admin initialization failed:', err instanceof Error ? err.message : err);
+    console.error('Firebase Admin initialization failed:', err instanceof Error ? err.message : 'Invalid credentials');
     firestoreDb = null;
     firebaseAuth = null;
+    firestoreConnected = false;
   }
+}
+
+export function getFirebaseRuntimeStatus() {
+  return {
+    initialized: Boolean(firestoreDb && firebaseAuth),
+    firestoreConnected,
+    projectId: env.firebaseProjectId || null,
+  };
 }
 
 export function setFirestoreTestAdapters(
@@ -99,6 +109,7 @@ export function setFirestoreTestAdapters(
 ) {
   firestoreDb = db;
   firebaseAuth = authInstance;
+  firestoreConnected = Boolean(db);
 }
 
 // In production, Firebase-configured mode, or Vitest tests, keep local/demo state
@@ -228,9 +239,23 @@ export function evaluateOpportunityStatus(opp: OpportunityRecord): OpportunityRe
 }
 
 export const store = {
+  async verifyFirestoreConnection(): Promise<boolean> {
+    if (!firestoreDb) return false;
+    try {
+      await firestoreDb.collection('careers').limit(1).get();
+      firestoreConnected = true;
+      return true;
+    } catch (err) {
+      firestoreConnected = false;
+      console.warn('Firestore connectivity check failed:', err instanceof Error ? err.message : err);
+      return false;
+    }
+  },
+
   async ensureFirestoreCatalogSeeded(): Promise<void> {
     if (!firestoreDb) return;
     const careersSnap = await firestoreDb.collection('careers').limit(1).get();
+    firestoreConnected = true;
     if (!careersSnap.empty) return;
 
     const collections: Array<{ name: string; idField: string; rows: any[] }> = [

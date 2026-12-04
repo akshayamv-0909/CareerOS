@@ -6,8 +6,23 @@ import type { ServiceStatus } from '../../../shared/types.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 
-function cleanEnvValue(value: string | undefined): string {
-  return (value || '').trim().replace(/^(['"])(.*)\1$/, '$2').trim();
+export function cleanEnvValue(value: string | undefined): string {
+  return (value || '').trim().replace(/^(['"])([\s\S]*)\1$/, '$2').trim();
+}
+
+export function parseFirebasePrivateKey(value: string | undefined): string {
+  if (!value) return '';
+  // Strip optional trailing JSON comma and matching single/double quotes (including multiline keys)
+  let cleaned = value.trim().replace(/,\s*$/, '').trim();
+  cleaned = cleaned.replace(/^(['"])([\s\S]*)\1$/, '$2').trim();
+  // Normalize escaped newlines (\r\n, \\n, and \n literals) into actual LF newlines
+  cleaned = cleaned
+    .replace(/\\\\n/g, '\n')
+    .replace(/\\r\\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\r\n/g, '\n')
+    .trim();
+  return cleaned;
 }
 
 export const env = {
@@ -17,7 +32,7 @@ export const env = {
   geminiModel: cleanEnvValue(process.env.GEMINI_MODEL) || 'gemini-2.5-flash',
   firebaseProjectId: cleanEnvValue(process.env.FIREBASE_PROJECT_ID),
   firebaseClientEmail: cleanEnvValue(process.env.FIREBASE_CLIENT_EMAIL),
-  firebasePrivateKey: cleanEnvValue(process.env.FIREBASE_PRIVATE_KEY).replace(/\\n/g, '\n').trim(),
+  firebasePrivateKey: parseFirebasePrivateKey(process.env.FIREBASE_PRIVATE_KEY),
   adminEmails: (process.env.ADMIN_EMAILS || 'admin@careeros.local')
     .split(',')
     .map((e) => e.trim().toLowerCase())

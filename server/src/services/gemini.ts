@@ -9,10 +9,10 @@ let activeGeminiModel: string | null = null;
 
 const GEMINI_FALLBACK_MODELS = [
   'gemini-3.5-flash-lite',
+  'gemini-3.8-flash',
+  'gemini-3.5-flash',
   'gemini-2.5-flash-lite',
   'gemini-2.0-flash',
-  'gemini-3.5-flash',
-  'gemini-2.5-pro',
 ];
 
 export function getEffectiveGeminiModel(): string {
@@ -33,7 +33,8 @@ export async function generateContentWithModelFallback(
   request: { contents: any; config?: any }
 ) {
   const candidates = Array.from(new Set([getEffectiveGeminiModel(), ...GEMINI_FALLBACK_MODELS]));
-  let lastErr: unknown;
+  let primaryErr: unknown;
+  const failures: string[] = [];
   for (const model of candidates) {
     try {
       const response = await ai.models.generateContent({
@@ -44,7 +45,10 @@ export async function generateContentWithModelFallback(
       activeGeminiModel = model;
       return { response, model };
     } catch (err) {
-      lastErr = err;
+      if (!primaryErr) primaryErr = err;
+      const msg = err instanceof Error ? err.message : String(err || '');
+      failures.push(`${model}: ${msg.slice(0, 120)}`);
+      // Preserve a region-wide FAILED_PRECONDITION if multiple models report it, but still try remaining models once
       if (!isModelUnavailableError(err)) {
         throw err;
       }
@@ -53,7 +57,10 @@ export async function generateContentWithModelFallback(
       }
     }
   }
-  throw lastErr;
+  if (failures.length > 1 && primaryErr instanceof Error) {
+    throw new Error(`${primaryErr.message} [tried: ${failures.join(' | ')}]`);
+  }
+  throw primaryErr;
 }
 
 const AI_CACHE_TTL_MS = 5 * 60_000;
@@ -93,7 +100,7 @@ export function sanitizeGeminiError(err: unknown): string {
     return `Gemini API quota or rate limit exceeded (429 RESOURCE_EXHAUSTED). (${scrubbed.slice(0, 180)})`;
   }
   if (/User location is not supported/i.test(scrubbed)) {
-    return `Google Gemini API rejected this server location (400 FAILED_PRECONDITION: User location is not supported for the API use). Redeploy on a supported US region (e.g., Render Oregon/Ohio) or attach a billed Google AI / Vertex key.`;
+    return `Google Gemini API rejected this server location (400 FAILED_PRECONDITION: User location is not supported for the API use). Redeploy on a supported US region (e.g., Render Oregon/Ohio) or enable billing on the Google AI / Vertex key. (${scrubbed.slice(0, 180)})`;
   }
   if (/404|not found|unsupported.*model/i.test(scrubbed)) {
     return `Gemini model "${env.geminiModel}" error: ${scrubbed.slice(0, 220)}`;

@@ -163,6 +163,17 @@ function isDemoUid(uid: string): boolean {
   return uid === DEMO_STUDENT_UID || uid === DEMO_FRESH_UID;
 }
 
+function shouldUseFirestore(uid: string): boolean {
+  if (isDemoUid(uid)) return false;
+  if (firestoreDb) return true;
+  if (isFirebaseConfigured()) {
+    throw new Error(
+      'Firebase Admin Firestore is unavailable; refusing to use local demo persistence for a live account.'
+    );
+  }
+  return false;
+}
+
 let catalogCache: { data: RuntimeStoreData['catalog']; expiresAt: number } | null = null;
 const CATALOG_CACHE_TTL_MS = 30_000;
 
@@ -446,12 +457,7 @@ export const store = {
   },
 
   async getUserBundle(uid: string, email = '', displayName = 'Student'): Promise<DemoUserBundle> {
-    if (!isDemoUid(uid) && isFirebaseConfigured() && !firestoreDb) {
-      throw new Error(
-        'Firebase Admin Firestore is unavailable; refusing to use local demo persistence for a live account.'
-      );
-    }
-    if (firestoreDb && uid !== DEMO_STUDENT_UID && uid !== DEMO_FRESH_UID) {
+    if (shouldUseFirestore(uid) && firestoreDb) {
       const profileRef = firestoreDb.collection('student_profiles').doc(uid);
       const profileSnap = await profileRef.get();
       if (!profileSnap.exists) {
@@ -521,7 +527,7 @@ export const store = {
 
   async updateProfile(uid: string, patch: Partial<StudentProfile>): Promise<StudentProfile> {
     const updatedAt = new Date().toISOString();
-    if (firestoreDb && uid !== DEMO_STUDENT_UID && uid !== DEMO_FRESH_UID) {
+    if (shouldUseFirestore(uid) && firestoreDb) {
       const ref = firestoreDb.collection('student_profiles').doc(uid);
       const current = await this.getUserBundle(uid);
       const next: StudentProfile = {
@@ -571,7 +577,7 @@ export const store = {
       timestamp: now,
     };
 
-    if (firestoreDb && uid !== DEMO_STUDENT_UID && uid !== DEMO_FRESH_UID) {
+    if (shouldUseFirestore(uid) && firestoreDb) {
       await firestoreDb.collection('assessments').doc(assessment.assessment_id).set(assessment);
       await this.updateProfile(uid, profileSync);
       const lpRef = firestoreDb.collection('learning_progress').doc(uid);
@@ -601,7 +607,7 @@ export const store = {
   },
 
   async toggleSavedCareer(uid: string, careerId: string): Promise<string[]> {
-    if (firestoreDb && !isDemoUid(uid)) {
+    if (shouldUseFirestore(uid) && firestoreDb) {
       const snap = await firestoreDb
         .collection('assessments')
         .where('uid', '==', uid)
@@ -640,7 +646,7 @@ export const store = {
       timestamp: now,
     };
 
-    if (firestoreDb && uid !== DEMO_STUDENT_UID && uid !== DEMO_FRESH_UID) {
+    if (shouldUseFirestore(uid) && firestoreDb) {
       await firestoreDb.collection('roadmaps').doc(roadmap.roadmap_id).set(roadmap);
       await this.updateProfile(uid, { target_career_id: roadmap.career_id });
       const lpRef = firestoreDb.collection('learning_progress').doc(uid);
@@ -709,7 +715,7 @@ export const store = {
       ? nextRoadmap.milestones.find((m) => m.id === patch.milestoneId && m.completed)
       : null;
 
-    if (firestoreDb && uid !== DEMO_STUDENT_UID && uid !== DEMO_FRESH_UID) {
+    if (shouldUseFirestore(uid) && firestoreDb) {
       await firestoreDb.collection('roadmaps').doc(nextRoadmap.roadmap_id).set(nextRoadmap, { merge: true });
       if (completedMilestone) {
         const lpRef = firestoreDb.collection('learning_progress').doc(uid);
@@ -812,7 +818,7 @@ export const store = {
       ].slice(0, 20);
     }
 
-    if (firestoreDb && uid !== DEMO_STUDENT_UID && uid !== DEMO_FRESH_UID) {
+    if (shouldUseFirestore(uid) && firestoreDb) {
       await firestoreDb.collection('learning_progress').doc(uid).set(next, { merge: true });
       return next;
     }
@@ -826,7 +832,7 @@ export const store = {
   },
 
   async getAgentMessages(uid: string): Promise<AgentMessage[]> {
-    if (firestoreDb && uid !== DEMO_STUDENT_UID && uid !== DEMO_FRESH_UID) {
+    if (shouldUseFirestore(uid) && firestoreDb) {
       const doc = await firestoreDb.collection('ai_conversations').doc(uid).get();
       if (!doc.exists) return [];
       return (doc.data()?.messages as AgentMessage[]) || [];
@@ -837,7 +843,7 @@ export const store = {
 
   async saveAgentMessages(uid: string, messages: AgentMessage[]): Promise<void> {
     const trimmed = messages.slice(-40);
-    if (firestoreDb && uid !== DEMO_STUDENT_UID && uid !== DEMO_FRESH_UID) {
+    if (shouldUseFirestore(uid) && firestoreDb) {
       await firestoreDb.collection('ai_conversations').doc(uid).set(
         { uid, messages: trimmed, updated_at: new Date().toISOString() },
         { merge: true }
@@ -861,7 +867,7 @@ export const store = {
       timestamp: now,
     };
 
-    if (firestoreDb && uid !== DEMO_STUDENT_UID && uid !== DEMO_FRESH_UID) {
+    if (shouldUseFirestore(uid) && firestoreDb) {
       await firestoreDb.collection('student_profiles').doc(uid).set(
         { project_progress: nextList, updated_at: now },
         { merge: true }
@@ -881,7 +887,7 @@ export const store = {
 
   async toggleSavedOpportunity(uid: string, opportunityId: string): Promise<string[]> {
     const now = new Date().toISOString();
-    if (firestoreDb && uid !== DEMO_STUDENT_UID && uid !== DEMO_FRESH_UID) {
+    if (shouldUseFirestore(uid) && firestoreDb) {
       const col = firestoreDb.collection('saved_opportunities');
       const snap = await col
         .where('uid', '==', uid)
@@ -919,7 +925,7 @@ export const store = {
 
   async saveResumeAnalysis(uid: string, record: ResumeAnalysisRecord): Promise<ResumeAnalysisRecord[]> {
     const now = new Date().toISOString();
-    if (firestoreDb && uid !== DEMO_STUDENT_UID && uid !== DEMO_FRESH_UID) {
+    if (shouldUseFirestore(uid) && firestoreDb) {
       await firestoreDb.collection('resumes').doc(record.resume_id).set(record);
       await this.updateLearningProgress(uid, {
         newActivity: `Analysed resume "${record.filename}" for ${record.target_role}`,
@@ -954,7 +960,7 @@ export const store = {
     const now = new Date().toISOString();
     const record: ApplicationRecord = { ...app, uid, updated_at: now };
 
-    if (firestoreDb && uid !== DEMO_STUDENT_UID && uid !== DEMO_FRESH_UID) {
+    if (shouldUseFirestore(uid) && firestoreDb) {
       const ref = firestoreDb.collection('applications').doc(record.application_id);
       const existing = await ref.get();
       if (existing.exists && existing.data()?.uid !== uid) {
@@ -988,7 +994,7 @@ export const store = {
   },
 
   async deleteApplication(uid: string, applicationId: string): Promise<ApplicationRecord[]> {
-    if (firestoreDb && uid !== DEMO_STUDENT_UID && uid !== DEMO_FRESH_UID) {
+    if (shouldUseFirestore(uid) && firestoreDb) {
       const ref = firestoreDb.collection('applications').doc(applicationId);
       const existing = await ref.get();
       if (existing.exists && existing.data()?.uid !== uid) {

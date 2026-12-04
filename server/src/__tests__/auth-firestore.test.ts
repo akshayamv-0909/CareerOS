@@ -347,6 +347,11 @@ describe('Firebase Auth, Firestore Persistence & AI Integration', () => {
     expect(fsFail.body.connected).toBe(false);
     expect(JSON.stringify(fsFail.body)).not.toContain('BEGIN PRIVATE KEY');
 
+    // Never silently fall back to local storage for a live account if Firestore failed to initialize
+    await expect(store.getUserBundle('real-firebase-user-1')).rejects.toThrow(
+      /refusing to use local demo persistence/i
+    );
+
     // Attach initialized Firestore + Auth adapters and verify real diagnostic write+read
     const { db } = createInMemoryFirestore();
     const mockAuth = { verifyIdToken: vi.fn() } as unknown as admin.auth.Auth;

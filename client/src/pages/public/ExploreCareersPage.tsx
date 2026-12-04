@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Search } from 'lucide-react';
-import { Badge, Button, Input, PageHeader, Panel, Select } from '../../components/ui/Primitives';
+import { Badge, buttonClasses, Input, PageHeader, Panel, Select } from '../../components/ui/Primitives';
 import { ErrorBanner, LoadingSkeleton, RecordProvenanceBadge } from '../../components/ui/States';
 import type { CareerRecord } from '@shared/types';
 
@@ -51,11 +51,9 @@ export function ExploreCareersPage() {
         title="Explore Engineering & Tech Career Paths"
         description="Preview structured career profiles, required skills, progression ladders, and Indian hiring context before starting your personal assessment."
         actions={
-          <Link to="/register">
-            <Button variant="secondary">
-              Take Guided Assessment
-              <ArrowRight className="w-4 h-4" />
-            </Button>
+          <Link to="/register" className={buttonClasses({ variant: 'secondary' })}>
+            Take Guided Assessment
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
           </Link>
         }
       />

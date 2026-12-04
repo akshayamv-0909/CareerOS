@@ -10,7 +10,38 @@ import { HowItWorksPage } from './pages/public/HowItWorksPage';
 import { ExploreCareersPage } from './pages/public/ExploreCareersPage';
 import { LoginPage } from './pages/public/LoginPage';
 import { RegisterPage } from './pages/public/RegisterPage';
-import { LoadingSkeleton } from './components/ui/States';
+import { ErrorBanner, LoadingSkeleton } from './components/ui/States';
+
+class RouteErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error.message || 'Unable to render this section.' };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="max-w-3xl mx-auto p-6">
+          <ErrorBanner
+            message={this.state.message}
+            onRetry={() => {
+              this.setState({ hasError: false, message: '' });
+              window.location.reload();
+            }}
+          />
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 // Lazy-load workspace & admin routes so initial public bundle stays lean
 const OverviewPage = lazy(() =>
@@ -86,15 +117,17 @@ function ProtectedWorkspace() {
 
   return (
     <AgentProvider>
-      <Suspense
-        fallback={
-          <div className="max-w-4xl mx-auto p-8">
-            <LoadingSkeleton rows={4} />
-          </div>
-        }
-      >
-        <WorkspaceShellWithAgent />
-      </Suspense>
+      <RouteErrorBoundary>
+        <Suspense
+          fallback={
+            <div className="max-w-4xl mx-auto p-8">
+              <LoadingSkeleton rows={4} />
+            </div>
+          }
+        >
+          <WorkspaceShellWithAgent />
+        </Suspense>
+      </RouteErrorBoundary>
     </AgentProvider>
   );
 }

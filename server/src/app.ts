@@ -43,9 +43,26 @@ function createRateLimiter(maxRequests: number, windowMs: number) {
 
 export function createApp() {
   const app = express();
+  const allowedOrigins = (process.env.CORS_ORIGINS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
   app.disable('x-powered-by');
   app.use(compression());
-  app.use(cors());
+  app.use(
+    cors(
+      allowedOrigins.length > 0
+        ? {
+            origin: (origin, cb) => {
+              if (!origin || allowedOrigins.includes(origin)) return cb(null, true);
+              return cb(new Error('Origin not allowed by CORS policy'));
+            },
+            credentials: true,
+          }
+        : undefined
+    )
+  );
   app.use(express.json({ limit: '5mb' }));
 
   // Baseline security headers (preserving Firebase popup compatibility)
@@ -54,6 +71,8 @@ export function createApp() {
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    res.setHeader('X-DNS-Prefetch-Control', 'off');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     next();
   });
 
@@ -132,9 +151,20 @@ export function createApp() {
   }
 
   // Centralized safe error handler (never leaks stack traces in JSON)
-  app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+  app.use((err: Error & { code?: string; status?: number; type?: string }, _req: Request, res: Response, _next: NextFunction) => {
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return res.status(413).json({ error: 'Uploaded file exceeds the maximum allowed size limit.' });
+    }
+    if (err.message?.includes('Only ') || err.message?.includes('CORS policy')) {
+      return res.status(400).json({ error: err.message });
+    }
+    if (err.type === 'entity.parse.failed') {
+      return res.status(400).json({ error: 'Malformed JSON request body.' });
+    }
     console.error('Unhandled API error:', err.message);
-    res.status(500).json({ error: 'An unexpected server error occurred.' });
+    return res.status(err.status && err.status >= 400 && err.status < 500 ? err.status : 500).json({
+      error: 'An unexpected server error occurred.',
+    });
   });
 
   return app;

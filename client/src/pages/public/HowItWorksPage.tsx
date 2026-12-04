@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Database, ShieldCheck, UserCheck } from 'lucide-react';
-import { Button, PageHeader, Panel } from '../../components/ui/Primitives';
+import { buttonClasses, PageHeader, Panel } from '../../components/ui/Primitives';
 
 export function HowItWorksPage() {
   return (
@@ -11,11 +11,9 @@ export function HowItWorksPage() {
         title="How CareerOS Guides Your Journey"
         description="Instead of throwing generic AI chat prompts at students, CareerOS combines structured occupational datasets with contextual AI guidance."
         actions={
-          <Link to="/register">
-            <Button variant="secondary">
-              Start Assessment
-              <ArrowRight className="w-4 h-4" />
-            </Button>
+          <Link to="/register" className={buttonClasses({ variant: 'secondary' })}>
+            Start Assessment
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
           </Link>
         }
       />

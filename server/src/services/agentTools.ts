@@ -324,6 +324,7 @@ export async function runAgentTurn(
   const ai = getGeminiClient();
   const toolsUsed: string[] = [];
   let pendingAction: AgentPendingAction | null = null;
+  let geminiFallbackReason: string | null = null;
 
   // Live Gemini Function Calling path
   if (ai) {
@@ -410,15 +411,22 @@ Rules:
         };
       }
     } catch (err) {
-      console.warn('Gemini agent fallback:', err instanceof Error ? err.message : err);
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn('Gemini agent fallback:', msg);
+      geminiFallbackReason = /429|quota|rate|resource_exhausted/i.test(msg)
+        ? 'Note: Live Gemini API rate limit reached; showing dataset-grounded deterministic guidance.'
+        : 'Note: Live Gemini API temporarily unavailable; showing dataset-grounded deterministic guidance.';
     }
   }
 
-  // Transparent Deterministic Demo Tool Router (when GEMINI_API_KEY is unset)
+  // Transparent Deterministic Demo Tool Router (when GEMINI_API_KEY is unset or unavailable)
   const q = userMessage.toLowerCase();
   const profileData = (await executeReadTool('getStudentProfile', {}, uid)) as any;
   toolsUsed.push('getStudentProfile');
   const lines: string[] = [];
+  if (geminiFallbackReason) {
+    lines.push(geminiFallbackReason);
+  }
 
   if (context.selectedRecord?.kind === 'job') {
     const jobRes = (await executeReadTool('matchJobs', { job_id: context.selectedRecord.id }, uid)) as any;

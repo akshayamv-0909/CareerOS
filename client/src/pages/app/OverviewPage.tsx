@@ -11,7 +11,7 @@ import {
 import { apiFetch } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useAgentModule } from '../../context/AgentContext';
-import { Badge, Button, PageHeader, Panel, ProgressBar } from '../../components/ui/Primitives';
+import { Badge, Button, buttonClasses, PageHeader, Panel, ProgressBar } from '../../components/ui/Primitives';
 import {
   EmptyState,
   ErrorBanner,
@@ -159,11 +159,12 @@ export function OverviewPage() {
               </Button>
             </div>
           ) : (
-            <Link to="/app/profile">
-              <Button size="sm" variant="outline">
-                <User className="w-3.5 h-3.5" />
-                Edit Profile
-              </Button>
+            <Link
+              to="/app/profile"
+              className={buttonClasses({ variant: 'outline', size: 'sm' })}
+            >
+              <User className="w-3.5 h-3.5" aria-hidden="true" />
+              Edit Profile
             </Link>
           )
         }
@@ -181,25 +182,27 @@ export function OverviewPage() {
           <div className="grid sm:grid-cols-2 gap-4">
             <Panel>
               <h2 className="text-sm font-semibold text-[#172C43]">Step 1 — Complete Your Profile</h2>
-              <p className="text-xs text-[#4A6075] mt-1 leading-relaxed">
+              <p className="text-xs text-[#3E5266] mt-1 leading-relaxed">
                 Add your branch, year of study, favourite subjects, and any skills you already know.
               </p>
-              <Link to="/app/profile" className="inline-block mt-3">
-                <Button size="sm" variant="outline">
-                  Update Profile
-                </Button>
+              <Link
+                to="/app/profile"
+                className={buttonClasses({ variant: 'outline', size: 'sm', className: 'mt-3' })}
+              >
+                Update Profile
               </Link>
             </Panel>
             <Panel>
               <h2 className="text-sm font-semibold text-[#172C43]">Step 2 — Discover Careers</h2>
-              <p className="text-xs text-[#4A6075] mt-1 leading-relaxed">
+              <p className="text-xs text-[#3E5266] mt-1 leading-relaxed">
                 Not sure what role fits yet? Take the structured assessment to compare top 3 and
                 alternative engineering career paths.
               </p>
-              <Link to="/app/discover" className="inline-block mt-3">
-                <Button size="sm" variant="secondary">
-                  Open Discover Careers
-                </Button>
+              <Link
+                to="/app/discover"
+                className={buttonClasses({ variant: 'secondary', size: 'sm', className: 'mt-3' })}
+              >
+                Open Discover Careers
               </Link>
             </Panel>
           </div>
@@ -210,7 +213,7 @@ export function OverviewPage() {
           <Panel className="bg-[#E8F0EB] border-[#C9DBD1]">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#2D5247]">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#23473D]">
                   Recommended Next Action
                 </p>
                 <h2 className="text-base font-semibold text-[#172C43] mt-1">
@@ -218,11 +221,12 @@ export function OverviewPage() {
                 </h2>
                 <p className="text-xs text-[#263F58] mt-1">{recommendedNextAction.description}</p>
               </div>
-              <Link to={recommendedNextAction.route} className="shrink-0">
-                <Button variant="secondary" size="sm">
-                  Open Module
-                  <ArrowRight className="w-4 h-4" />
-                </Button>
+              <Link
+                to={recommendedNextAction.route}
+                className={buttonClasses({ variant: 'secondary', size: 'sm', className: 'shrink-0' })}
+              >
+                Open Module
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </Link>
             </div>
           </Panel>

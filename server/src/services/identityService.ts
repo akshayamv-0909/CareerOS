@@ -235,11 +235,14 @@ Target Role Required Skills: ${topSkills.join(', ')}`,
 }
 
 export async function inspectGithubPortfolio(githubUrl: string) {
-  const match = githubUrl.trim().match(/github\.com\/([A-Za-z0-9-]+)/i);
-  const username = match ? match[1] : githubUrl.trim().replace(/^@/, '');
-  if (!username) {
+  const raw = githubUrl.trim();
+  const match = raw.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([A-Za-z0-9-]+)(?:\/.*)?$/i);
+  const candidate = match ? match[1] : raw.replace(/^@/, '');
+  const isValidUsername = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(candidate);
+  if (!isValidUsername) {
     throw new Error('Provide a valid GitHub profile URL (e.g. https://github.com/username)');
   }
+  const username = candidate;
 
   try {
     const res = await fetch(

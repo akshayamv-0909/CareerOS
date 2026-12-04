@@ -9,6 +9,10 @@
     "start": "npm --prefix server run start",
     "seed:firestore": "npm --prefix server run seed:firestore",
     "test": "npm --prefix server test && npm --prefix client test",
+    "test:unit": "npm --prefix server run test:unit && npm --prefix client run test:unit",
+    "test:integration": "npm --prefix server run test:integration && npm --prefix client run test:integration",
+    "test:e2e": "npm --prefix server run test:e2e",
+    "test:a11y": "npm --prefix client run test:a11y",
     "typecheck": "npm --prefix client run typecheck && npm --prefix server run typecheck"
   },
   "devDependencies": {

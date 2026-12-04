@@ -71,10 +71,11 @@ npm start
 ```
 
 ### Automated Test Suite
-`npm test` runs both backend and frontend Vitest suites:
-* **Server Unit Tests (`server/src/__tests__/unit.test.ts`):** Assessment scoring consistency, skill-gap percentage & word-boundary matching, Resume Analyser metric/skill extraction, and automatic expired-opportunity status closing.
-* **Backend API Integration Tests (`server/src/__tests__/api.test.ts`):** Supertest checks against Express for `/api/health`, `/api/status`, Demo Mode authentication/isolation, catalog pagination (`limit`/`offset`), security response headers, and `compression` encoding.
-* **Frontend Component & Accessibility Tests (`client/src/__tests__/components.test.tsx`, `client/src/__tests__/workspace.test.tsx`):** React Testing Library + `axe-core` accessibility audits covering form error ARIA wiring, progressbars/checkboxes, `LandingPage`, `PublicLayout`, `ExploreCareersPage`, `LoginPage` Demo Mode, `DiscoverPage`, `RoadmapPage`, `WorkspaceLayout`, and `ContextualAgentDrawer` keyboard `Escape` handling.
+`npm test` runs all backend and frontend Vitest suites (see [TESTING.md](TESTING.md) for the full breakdown and commands):
+* `npm run test:unit` — Server business-logic unit tests (`unit.test.ts`) + client component/auth error tests (`components.test.tsx`, `auth.test.tsx`).
+* `npm run test:integration` — Express API + Demo/Firebase/Firestore adapter integration (`api.test.ts`, `auth-firestore.test.ts`) + frontend workspace flows (`workspace.test.tsx`).
+* `npm run test:e2e` — Complete 8-module student journey, upload/authorization security boundaries, and Gemini `429` resilience (`e2e.test.ts`).
+* `npm run test:a11y` — Automated `axe-core` WCAG accessibility checks across all 16 public and workspace pages (`a11y.test.tsx`, `components.test.tsx`, `workspace.test.tsx`).
 
 ---
 

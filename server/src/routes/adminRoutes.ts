@@ -1,3 +1,4 @@
+import path from 'path';
 import { Router } from 'express';
 import multer from 'multer';
 import { isFirebaseConfigured } from '../config/env.js';
@@ -10,6 +11,13 @@ export const adminRouter = Router();
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 2 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (ext && ext !== '.csv' && ext !== '.json') {
+      return cb(new Error('Only .csv or .json dataset files are allowed.'));
+    }
+    cb(null, true);
+  },
 });
 
 const VALID_CATEGORIES: DatasetCategory[] = [
@@ -66,13 +74,13 @@ adminRouter.post('/import', requireAdminWrite, upload.single('file'), async (req
     let format: 'csv' | 'json' = 'json';
 
     if (req.file) {
-      filename = req.file.originalname;
+      filename = path.basename(req.file.originalname || 'upload.json').replace(/[^\w.\- ]/g, '_');
       rawContent = req.file.buffer.toString('utf-8');
       format = filename.toLowerCase().endsWith('.csv') ? 'csv' : 'json';
     } else if (typeof req.body?.content === 'string') {
       rawContent = req.body.content;
       format = req.body?.format === 'csv' ? 'csv' : 'json';
-      filename = String(req.body?.filename || `manual.${format}`);
+      filename = path.basename(String(req.body?.filename || `manual.${format}`)).replace(/[^\w.\- ]/g, '_');
     } else {
       return res.status(400).json({ error: 'Provide a CSV/JSON file upload or content payload.' });
     }

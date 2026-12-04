@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ClipboardCheck, Trash2 } from 'lucide-react';
 import { apiFetch } from '../../services/api';
 import { useAgentModule } from '../../context/AgentContext';
-import { Badge, Button, PageHeader, Panel } from '../../components/ui/Primitives';
+import { Badge, Button, buttonClasses, PageHeader, Panel } from '../../components/ui/Primitives';
 import { EmptyState, ErrorBanner, LoadingSkeleton } from '../../components/ui/States';
 import type { ApplicationRecord, ApplicationStatus } from '@shared/types';
 
@@ -71,10 +71,8 @@ export function ApplicationsPage() {
         title="Internship & Job Application Tracker"
         description="Track every stage manually from Interested through Selected. You remain in complete control of all submissions."
         actions={
-          <Link to="/app/jobs">
-            <Button variant="secondary" size="sm">
-              Browse Internships & Jobs
-            </Button>
+          <Link to="/app/jobs" className={buttonClasses({ variant: 'secondary', size: 'sm' })}>
+            Browse Internships & Jobs
           </Link>
         }
       />

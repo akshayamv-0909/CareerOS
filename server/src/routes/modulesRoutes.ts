@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import path from 'path';
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
@@ -15,6 +16,15 @@ import type { ApplicationStatus } from '../../../shared/types.js';
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 4 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const allowedExt = ['.pdf', '.txt', '.md'];
+    const allowedMime = ['application/pdf', 'text/plain', 'text/markdown', 'application/octet-stream'];
+    if (!allowedExt.includes(ext) && !allowedMime.includes(file.mimetype)) {
+      return cb(new Error('Only .pdf, .txt, or .md resume files are allowed.'));
+    }
+    cb(null, true);
+  },
 });
 
 function norm(s: string) {
@@ -291,7 +301,7 @@ identityRouter.post('/resume', upload.single('file'), async (req: AuthenticatedR
     let filename = 'pasted-resume.txt';
 
     if (req.file) {
-      filename = req.file.originalname;
+      filename = path.basename(req.file.originalname || 'resume.pdf').replace(/[^\w.\- ]/g, '_');
       if (filename.toLowerCase().endsWith('.pdf')) {
         text = await extractPdfText(req.file.buffer);
       } else {
@@ -434,16 +444,25 @@ jobsRouter.post('/applications', async (req: AuthenticatedRequest, res) => {
   res.status(201).json({ applications });
 });
 
+const patchApplicationSchema = z.object({
+  status: z.enum(['Interested', 'Saved', 'Applied', 'Interview', 'Rejected', 'Selected']).optional(),
+  notes: z.string().max(2000).optional(),
+});
+
 jobsRouter.patch('/applications/:applicationId', async (req: AuthenticatedRequest, res) => {
   const user = req.authUser!;
+  const parsed = patchApplicationSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid application update' });
+  }
   const bundle = await store.getUserBundle(user.uid);
   const existing = bundle.applications.find(
     (a) => a.application_id === req.params.applicationId
   );
   if (!existing) return res.status(404).json({ error: 'Application not found' });
 
-  const status = (req.body?.status || existing.status) as ApplicationStatus;
-  const notes = typeof req.body?.notes === 'string' ? req.body.notes : existing.notes;
+  const status = (parsed.data.status || existing.status) as ApplicationStatus;
+  const notes = parsed.data.notes !== undefined ? parsed.data.notes : existing.notes;
   const applications = await store.upsertApplication(user.uid, {
     ...existing,
     status,

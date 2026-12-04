@@ -6,6 +6,7 @@ import { useAgent, useAgentModule } from '../../context/AgentContext';
 import {
   Badge,
   Button,
+  buttonClasses,
   Input,
   PageHeader,
   Panel,
@@ -87,11 +88,9 @@ export function JobsPage() {
         title="Role Matching & Eligibility"
         description="Compare internship and entry-level listings directly against your current skills. You stay in control—CareerOS never submits applications automatically."
         actions={
-          <Link to="/app/applications">
-            <Button variant="outline" size="sm">
-              <ClipboardCheck className="w-4 h-4" />
-              Application Tracker ({applications.length})
-            </Button>
+          <Link to="/app/applications" className={buttonClasses({ variant: 'outline', size: 'sm' })}>
+            <ClipboardCheck className="w-4 h-4" aria-hidden="true" />
+            Application Tracker ({applications.length})
           </Link>
         }
       />

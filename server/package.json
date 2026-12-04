@@ -9,6 +9,9 @@
     "start": "node dist/server/src/index.js",
     "seed:firestore": "node dist/server/src/scripts/seedFirestore.js",
     "test": "vitest run",
+    "test:unit": "vitest run src/__tests__/unit.test.ts",
+    "test:integration": "vitest run src/__tests__/api.test.ts src/__tests__/auth-firestore.test.ts",
+    "test:e2e": "vitest run src/__tests__/e2e.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

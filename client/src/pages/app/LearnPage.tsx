@@ -152,8 +152,11 @@ export function LearnPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-semibold text-[#172C43]">Daily Goal & Weekly Plan</h2>
             <div className="flex items-center gap-2 text-xs">
-              <span className="text-[#4A6075]">Daily target (mins):</span>
+              <label htmlFor="daily-goal-mins" className="text-[#3E5266]">
+                Daily target (mins):
+              </label>
               <input
+                id="daily-goal-mins"
                 type="number"
                 min={10}
                 max={360}
@@ -169,7 +172,7 @@ export function LearnPage() {
 
           <div className="space-y-2">
             {learningProgress.weekly_plan_items.length === 0 ? (
-              <p className="text-xs text-[#4A6075]">
+              <p className="text-xs text-[#3E5266]">
                 No weekly learning tasks yet. Add one below or ask AI Career Companion to generate a
                 3-task weekly plan.
               </p>
@@ -178,19 +181,21 @@ export function LearnPage() {
                 <button
                   key={item.id}
                   type="button"
+                  role="checkbox"
+                  aria-checked={item.done}
                   onClick={() => handleToggleWeekly(item.id)}
                   className="w-full flex items-start gap-2.5 p-2.5 bg-[#F5F6F4] hover:bg-[#E8F0EB]/60 border border-[#E1E5E2] rounded-md text-left text-xs"
                 >
                   {item.done ? (
-                    <CheckSquare className="w-4 h-4 text-[#527C70] shrink-0 mt-0.5" />
+                    <CheckSquare className="w-4 h-4 text-[#3E6358] shrink-0 mt-0.5" aria-hidden="true" />
                   ) : (
-                    <Square className="w-4 h-4 text-[#4A6075] shrink-0 mt-0.5" />
+                    <Square className="w-4 h-4 text-[#3E5266] shrink-0 mt-0.5" aria-hidden="true" />
                   )}
                   <div className="flex-1">
-                    <span className={item.done ? 'line-through text-[#4A6075]' : 'text-[#172C43] font-medium'}>
+                    <span className={item.done ? 'line-through text-[#3E5266]' : 'text-[#172C43] font-medium'}>
                       {item.title}
                     </span>
-                    <span className="ml-2 text-[11px] text-[#527C70]">({item.skill})</span>
+                    <span className="ml-2 text-[11px] text-[#3E6358]">({item.skill})</span>
                   </div>
                 </button>
               ))

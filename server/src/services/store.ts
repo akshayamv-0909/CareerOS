@@ -101,9 +101,11 @@ export function setFirestoreTestAdapters(
   firebaseAuth = authInstance;
 }
 
-// In production / Firebase-configured mode (e.g. Render), keep Demo Mode purely in-memory
-// so Demo sessions never rely on ephemeral container disk or touch live Firestore.
-const useInMemoryDemoOnly = Boolean(firestoreDb || env.nodeEnv === 'production');
+// In production, Firebase-configured mode, or Vitest tests, keep local/demo state
+// purely in-memory so parallel test workers and Render containers never race on disk.
+const useInMemoryDemoOnly = Boolean(
+  firestoreDb || env.nodeEnv === 'production' || env.nodeEnv === 'test'
+);
 const memoryDemoState: {
   users: Record<string, LocalUserAccount>;
   bundles: Record<string, DemoUserBundle>;
@@ -835,7 +837,12 @@ export const store = {
     const record: ApplicationRecord = { ...app, uid, updated_at: now };
 
     if (firestoreDb && uid !== DEMO_STUDENT_UID && uid !== DEMO_FRESH_UID) {
-      await firestoreDb.collection('applications').doc(record.application_id).set(record, { merge: true });
+      const ref = firestoreDb.collection('applications').doc(record.application_id);
+      const existing = await ref.get();
+      if (existing.exists && existing.data()?.uid !== uid) {
+        throw new Error('Unauthorized application update.');
+      }
+      await ref.set(record, { merge: true });
       await this.updateLearningProgress(uid, {
         newActivity: `Application "${record.role}" at ${record.company} set to ${record.status}`,
       });
@@ -864,7 +871,14 @@ export const store = {
 
   async deleteApplication(uid: string, applicationId: string): Promise<ApplicationRecord[]> {
     if (firestoreDb && uid !== DEMO_STUDENT_UID && uid !== DEMO_FRESH_UID) {
-      await firestoreDb.collection('applications').doc(applicationId).delete();
+      const ref = firestoreDb.collection('applications').doc(applicationId);
+      const existing = await ref.get();
+      if (existing.exists && existing.data()?.uid !== uid) {
+        throw new Error('Unauthorized application deletion.');
+      }
+      if (existing.exists) {
+        await ref.delete();
+      }
       const snap = await firestoreDb.collection('applications').where('uid', '==', uid).get();
       return snap.docs.map((d) => d.data() as ApplicationRecord);
     }
